@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">NetSpeed</string>
+    <!-- Firebase > Authentication > Sign-in method > Google > Web SDK configuration > Web client ID -->
+    <string name="web_client_id">708632603021-joei2ronh1q8rmofrei4ef3gejqtm8fm.apps.googleusercontent.com</string>
+</resources>

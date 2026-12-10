@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "users": { "$uid": { ".read": "auth != null", ".write": "auth.uid === $uid" } },
+    "emails": { "$key": {
+      ".read": "auth != null",
+      ".write": "auth != null && $key === auth.token.email.toLowerCase().replace('.', ',')"
+    } },
+    "contacts": { "$uid": {
+      ".read": "auth.uid === $uid",
+      "$other": { ".write": "auth.uid === $uid || auth.uid === $other" }
+    } },
+    "chats": { "$cid": {
+      ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+      ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
+    } },
+    "chatMeta": { "$cid": {
+      ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+      ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
+    } },
+    "calls": { "$cid": {
+      ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+      ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
+    } },
+    "incoming": { "$uid": { ".read": "auth.uid === $uid", ".write": "auth != null" } },
+    "xreq": { "$uid": { ".read": "auth.uid === $uid", ".write": "auth != null" } },
+    "xfer": { "$sid": { ".read": "auth != null", ".write": "auth != null" } }
+  }
+}
