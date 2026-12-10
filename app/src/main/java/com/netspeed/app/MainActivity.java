@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setTextZoom(100);   // phone font size must not break the layout
         s.setMediaPlaybackRequiresUserGesture(false);
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
@@ -117,7 +118,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override public void onBackPressed() { moveTaskToBack(true); }
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("window.onBack ? window.onBack() : false", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
+    }
 
     @Override protected void onDestroy() {
         stopService(new Intent(this, HeadService.class));
