@@ -1,0 +1,24 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Copy site files into the app
+        run: |
+          mkdir -p app/src/main/assets
+          cp index.html manifest.webmanifest *.png app/src/main/assets/
+      - name: Restore signing key
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+        run: |
+          test -n "$APP_KEY" || { echo "APP_KEY secret is missing"; exit 1; }
+          echo "$APP_KEY" | base64 -d > app/app.p12
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: NetSpeed-apk, path: app/build/outputs/apk/debug/app-debug.apk }
