@@ -219,6 +219,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* ===== calls ===== */
 .chathead .who{flex:1}
 .chathead .lockbtn{margin-left:0}
+@media (max-width:760px){.chathead{gap:4px;padding-left:4px;padding-right:4px}.chathead .iconbtn{width:36px;height:36px}.chathead #peerAv{flex:none;margin-right:4px}}
+.chathead .who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #callUI{position:fixed;inset:0;z-index:80;background:linear-gradient(160deg,#c4124f 0%,#5a0f6e 55%,#2a0a45 100%);display:flex;flex-direction:column;align-items:center;color:#fff}
 #remoteV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1a0630;display:none}
 #callUI[data-type="video"][data-mode="active"] #remoteV{display:block}
@@ -491,14 +493,15 @@ onAuthStateChanged(auth, user => {
 });
 
 /* ---------- app start ---------- */
+const userName = () => (me.email || '').split('@')[0] || me.displayName || 'Friend';
 let started = false;
 function startApp(){
   if (started) return; started = true;
   const myRef = ref(db, 'users/' + me.uid);
-  update(myRef, { uid: me.uid, name: me.displayName || 'Friend', photo: me.photoURL || '', inChat: false });
+  update(myRef, { uid: me.uid, name: userName(), photo: me.photoURL || '', inChat: false });
 
-  $('#meAv').replaceChildren(avatar({ name: me.displayName, photo: me.photoURL }, 40));
-  $('#meName').textContent = me.displayName || '';
+  $('#meAv').replaceChildren(avatar({ name: userName(), photo: me.photoURL }, 40));
+  $('#meName').textContent = userName();
 
   onValue(ref(db, '.info/connected'), s => {
     if (!s.val()) return;
@@ -597,7 +600,7 @@ function renderPeerHead(){
   $('#peerName').textContent = peer.name || 'Friend';
   let s = '';
   if (peer.online) s = 'online';
-  else if (peer.lastSeen) s = 'last seen ' + (dayKey(peer.lastSeen) === dayKey() ? 'today' : listTime(peer.lastSeen)) + (dayKey(peer.lastSeen) === dayKey() ? ' at ' + fmtTime(peer.lastSeen) : '');
+  else if (peer.lastSeen) s = 'last seen ' + listTime(peer.lastSeen);
   $('#peerStatus').textContent = s;
 }
 
@@ -1201,6 +1204,17 @@ head.addEventListener('click', () => { if (head.dataset.moved){ head.dataset.mov
 /* --- Android app bridge --- */
 window.onGoogleToken = t => signInWithCredential(auth, GoogleAuthProvider.credential(t)).catch(e => { $('#loginErr').textContent = 'Could not sign in: ' + e.code; });
 window.onGoogleError = m => { $('#loginErr').textContent = m; };
+window.onBack = () => {
+  const open = id => !$(id).classList.contains('hidden');
+  if (open('#viewer')) $('#viewerX').click();
+  else if (open('#mpop')) closePop();
+  else if (open('#pwModal')) closePw();
+  else if (open('#callUI')) return false;
+  else if (locked) return false;
+  else if ($('#app').classList.contains('chat-open')) $('#back').click();
+  else lockChat();
+  return true;
+};
 window.onHeadTap = () => { if (mini && !locked) restoreChat(); };
 window.onHeadClose = () => { if (!locked) lockChat(); };
 
@@ -1230,27 +1244,17 @@ $('#loginBack').onclick = lockChat;
 document.addEventListener('visibilitychange', () => { if (AUTO_LOCK && document.hidden && !locked && me && !call && !incomingCall && !picking && !(mini && window.AndroidApp)) lockChat(); });
 
 /* --- search box (opens the chat when the saved password is typed) --- */
-let lpFired = false, lpTimer = null;
+const SETUP_WORD = 'mychat';
 $('#spForm').addEventListener('submit', e => {
   e.preventDefault();
-  if (lpFired){ lpFired = false; return; }
   const q = $('#spQ').value;
   if (!q.trim()) return;
+  if (q.trim().toLowerCase() === SETUP_WORD){ $('#spQ').value = ''; openPwModal(); return; }
   if (pwIsSet() && checkPw(q)){ $('#spQ').value = ''; unlockChat(); return; }
   window.open('https://www.google.com/search?q=' + encodeURIComponent(q.trim()), '_blank', 'noopener');
 });
-const sb = $('#spBtn');
-sb.addEventListener('contextmenu', e => e.preventDefault());
-sb.addEventListener('pointerdown', () => {
-  clearTimeout(lpTimer);
-  lpTimer = setTimeout(() => { lpFired = true; openPwModal(); }, 700);
-});
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => sb.addEventListener(ev, () => {
-  clearTimeout(lpTimer);
-  if (lpFired) setTimeout(() => { lpFired = false; }, 600);
-}));
 
-/* --- set password dialog (long-press the search button) --- */
+/* --- set password dialog (search "mychat") --- */
 function openPwModal(){
   const has = pwIsSet();
   $('#pwTitle').textContent = has ? 'Change password' : 'Set password';
@@ -1268,6 +1272,7 @@ $('#pwSave').onclick = () => {
   const n = $('#pwNew').value, c = $('#pwCon').value;
   if (pwIsSet() && !checkPw($('#pwCur').value)) return err('Current password is wrong.');
   if (n.length < 4) return err('Use at least 4 characters.');
+  if (n.trim().toLowerCase() === SETUP_WORD) return err('Choose a different password.');
   if (n !== c) return err('Passwords do not match.');
   savePw(n); closePw();
   const note = $('#spNote'); note.style.color = '#1a8f5c'; note.textContent = 'Saved.';
