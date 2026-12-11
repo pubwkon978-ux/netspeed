@@ -261,6 +261,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pf-row button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:16px;padding:8px 13px;font:inherit;font-size:14px}
 .pf-row button.on{background:linear-gradient(100deg,#e11d6a,#8a1a8f);border-color:transparent}
 .chathead #peerAv,.chathead .who{cursor:pointer}
+#updBtn{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:linear-gradient(100deg,#e11d6a,#8a1a8f);color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
+#updBtn.hidden{display:none}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
@@ -352,6 +354,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button id="fhead" class="hidden" type="button" aria-label="Open chat"><span id="chAv"></span><i id="chBadge" class="hidden"></i></button>
 
 <div id="chatRoot" class="hidden">
+  <button id="updBtn" class="hidden" type="button">You have a new update. Tap to update</button>
 
 <!-- LOGIN -->
 <div id="login" class="hidden">
@@ -534,7 +537,7 @@ function startApp(){
     renderList();
   });
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSeen(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden){ scheduleSeen(); checkUpdate(); } });
   window.addEventListener('focus', scheduleSeen);
   initCalls();
   initXfer();
@@ -1219,6 +1222,24 @@ head.addEventListener('pointerup', () => { if (drag) head.dataset.moved = drag.m
 head.addEventListener('pointercancel', () => { drag = null; });
 head.addEventListener('click', () => { if (head.dataset.moved){ head.dataset.moved = ''; return; } restoreChat(); });
 
+/* --- site updates inside the Android app --- */
+const SITE = 'https://pubwkon978-ux.github.io/netspeed/';
+let newHtml = null, lastChk = 0;
+async function checkUpdate(){
+  if (!window.AndroidApp || !AndroidApp.saveUpdate || locked || Date.now() - lastChk < 60000) return;
+  lastChk = Date.now();
+  try {
+    const [a, b] = await Promise.all([
+      fetch('index.html', { cache: 'no-store' }).then(r => r.text()),
+      fetch(SITE + 'index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())
+    ]);
+    if (b !== a && b.includes('</html>') && b.length > 20000){ newHtml = b; $('#updBtn').classList.remove('hidden'); }
+  } catch {}
+}
+$('#updBtn').onclick = () => {
+  if (newHtml && AndroidApp.saveUpdate(newHtml)) location.reload(); else toast('Update failed. Try again later.');
+};
+
 /* --- Android app bridge --- */
 window.onGoogleToken = t => signInWithCredential(auth, GoogleAuthProvider.credential(t)).catch(e => { $('#loginErr').textContent = 'Could not sign in: ' + e.code; });
 window.onGoogleError = m => { $('#loginErr').textContent = m; };
@@ -1246,6 +1267,7 @@ function unlockChat(){
   $('#chatRoot').classList.remove('hidden');
   toBottom();
   scheduleSeen();
+  checkUpdate();
 }
 function lockChat(){
   mini = false; $('#fhead').classList.add('hidden');
@@ -1764,6 +1786,8 @@ $('#clFlip').onclick = async () => {
 };
 $('#callA').onclick = () => startCall('audio');
 $('#callV').onclick = () => startCall('video');
+
+if (window.AndroidApp && AndroidApp.pageOk) AndroidApp.pageOk();   // tells the app this version started fine
 </script>
 </body>
 </html>
