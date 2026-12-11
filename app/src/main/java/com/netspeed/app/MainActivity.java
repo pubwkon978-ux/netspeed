@@ -6,6 +6,10 @@ import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.content.SharedPreferences;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.*;
@@ -20,10 +24,18 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> files;
     private MediaPlayer tone;
+    private boolean pageOk;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private File override() { return new File(new File(getFilesDir(), "web"), "index.html"); }
     private void stopNative() { if (tone != null) { try { tone.release(); } catch (Exception ignored) {} tone = null; } }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try {   // a freshly installed APK always starts from its own built-in site files
+            long lut = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+            SharedPreferences sp = getSharedPreferences("app", 0);
+            if (sp.getLong("lut", 0) != lut) { override().delete(); sp.edit().putLong("lut", lut).apply(); }
+        } catch (Exception ignored) {}
         web = new WebView(this);
         web.setFitsSystemWindows(true);
         setContentView(web);
@@ -32,9 +44,22 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);   // phone font size must not break the layout
         s.setMediaPlaybackRequiresUserGesture(false);
+        final WebViewAssetLoader.AssetsPathHandler assets = new WebViewAssetLoader.AssetsPathHandler(this);
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+            .addPathHandler("/assets/", path -> {
+                File f = override();
+                if (path.equals("index.html") && f.isFile()) {
+                    try { return new WebResourceResponse("text/html", "utf-8", new FileInputStream(f)); } catch (Exception ignored) {}
+                }
+                return assets.handle(path);
+            }).build();
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                pageOk = false;
+                h.postDelayed(() -> {   // an updated page that never started is thrown away
+                    if (!pageOk && override().isFile()) { override().delete(); web.reload(); }
+                }, 20000);
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return loader.shouldInterceptRequest(r.getUrl());
             }
@@ -110,6 +135,15 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void stopTone() { runOnUiThread(MainActivity.this::stopNative); }
+        @JavascriptInterface public void pageOk() { pageOk = true; }
+        @JavascriptInterface public boolean saveUpdate(String html) {
+            try {
+                File d = new File(getFilesDir(), "web"); d.mkdirs();
+                File t = new File(d, "index.tmp");
+                try (FileOutputStream o = new FileOutputStream(t)) { o.write(html.getBytes("UTF-8")); }
+                return t.renameTo(override());
+            } catch (Exception e) { return false; }
+        }
         @JavascriptInterface public void updateHead(int n) { HeadService.setCount(n); }
         @JavascriptInterface public void hideHead() { stopService(new Intent(MainActivity.this, HeadService.class)); }
         @JavascriptInterface public void openApp() { startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
