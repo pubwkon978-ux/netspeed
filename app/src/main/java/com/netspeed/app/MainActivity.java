@@ -80,6 +80,12 @@ public class MainActivity extends Activity {
                 moveTaskToBack(true);
             });
         }
+        @JavascriptInterface public void vibrate(String csv) {
+            String[] a = csv.split(",");
+            long[] t = new long[a.length];
+            for (int i = 0; i < a.length; i++) t[i] = Long.parseLong(a[i].trim());
+            getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createWaveform(t, -1));
+        }
         @JavascriptInterface public void updateHead(int n) { HeadService.setCount(n); }
         @JavascriptInterface public void hideHead() { stopService(new Intent(MainActivity.this, HeadService.class)); }
         @JavascriptInterface public void openApp() { startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
