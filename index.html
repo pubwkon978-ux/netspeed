@@ -1451,7 +1451,7 @@ renderHist(); renderConn();
 // { urls: 'turn:your.turn.server:443', username: '...', credential: '...' }
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 
-let ringAudio = null, call = null, incomingCall = null, ringCtx = null, ringTimer = null, toastT = null;
+let call = null, incomingCall = null, ringCtx = null, ringTimer = null, toastT = null;
 const fmtDur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3800); }
 function setInChat(v){ if (me) update(ref(db, 'users/' + me.uid), { inChat: v }).catch(() => {}); }
@@ -1463,23 +1463,41 @@ const rd = (k, d) => { try { return Object.assign({}, d, JSON.parse(localStorage
 const gsnd = () => rd('mc_snd', { on: true, vib: true });
 const psOf = uid => rd('mc_ps_' + uid, { tone: 'default', vib: 'default' });
 const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const audios = {};
-function playTone(id){
-  Object.values(audios).forEach(a => a.pause());
-  const a = audios[id] || (audios[id] = new Audio('tones/' + id + '.mp3'));
-  a.currentTime = 0; a.play().catch(() => {});
+/* WebAudio instead of <audio>: the Android app serves files without a media type, which stops <audio> from playing */
+let actx = null, curSrc = null, playTok = 0;
+const bufs = {};
+const ctx = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
+async function getBuf(id){
+  if (!bufs[id]) bufs[id] = fetch('tones/' + id + '.mp3').then(r => r.arrayBuffer()).then(ab => ctx().decodeAudioData(ab));
+  return bufs[id];
 }
+function stopTone(){ playTok++; try { curSrc && curSrc.stop(); } catch {} curSrc = null; }
+async function playTone(id, loop){
+  stopTone(); const tk = playTok;
+  try {
+    if (ctx().state === 'suspended') ctx().resume();
+    const b = await getBuf(id);
+    if (tk !== playTok) return;
+    const src = ctx().createBufferSource();
+    src.buffer = b; src.loop = !!loop; src.connect(ctx().destination); src.start();
+    curSrc = src;
+  } catch { bufs[id] = null; }
+}
+document.addEventListener('pointerdown', () => { if (actx && actx.state === 'suspended') actx.resume(); }, true);
 function buzz(name){
   const pat = VIBS[name]; if (!pat) return;
   if (window.AndroidApp && AndroidApp.vibrate) AndroidApp.vibrate(pat.join(','));
   else if (navigator.vibrate) navigator.vibrate(pat);
 }
 function notifyMsg(uid){
+  // quiet while locked, and while you are inside that person's chat
+  const inChat = peer && peer.uid === uid && $('#app').classList.contains('chat-open') && !document.hidden && !mini;
+  if (locked || inChat) return;
   const g = gsnd(), p = psOf(uid);
   if (g.on && p.tone !== 'mute') playTone(p.tone === 'default' ? 't1' : p.tone);
   if (g.vib && p.vib !== 'none') buzz(p.vib);
 }
-function closeProf(){ $('#prof').classList.add('hidden'); Object.values(audios).forEach(a => a.pause()); }
+function closeProf(){ $('#prof').classList.add('hidden'); stopTone(); }
 function openProf(){
   if (!peer) return;
   const uid = peer.uid;
@@ -1520,8 +1538,7 @@ function beep(f, d){
 function startRing(incoming){
   stopRing();
   if (incoming){
-    ringAudio = ringAudio || Object.assign(new Audio('tones/ring.mp3'), { loop: true });
-    ringAudio.currentTime = 0; ringAudio.play().catch(() => {});
+    playTone('ring', true);
     const v = () => { if (window.AndroidApp && AndroidApp.vibrate) AndroidApp.vibrate('0,300,150,300'); else if (navigator.vibrate) navigator.vibrate([300, 150, 300]); };
     v(); ringTimer = setInterval(v, 2500);
     return;
@@ -1531,7 +1548,7 @@ function startRing(incoming){
 }
 function stopRing(){
   clearInterval(ringTimer); ringTimer = null;
-  if (ringAudio) ringAudio.pause();
+  stopTone();
   if (navigator.vibrate) navigator.vibrate(0);
 }
 
