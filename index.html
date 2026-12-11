@@ -251,6 +251,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #fhead .av{pointer-events:none;color:#fff}
 #fhead i{position:absolute;top:-5px;right:-5px;min-width:22px;height:22px;border-radius:11px;background:#e11d48;border:2px solid #fff;color:#fff;font:700 12px/18px sans-serif;text-align:center}
 #fhead.hidden,#fhead i.hidden{display:none}
+#prof{position:fixed;inset:0;z-index:58;display:grid;place-items:center;padding:16px;background:rgba(10,0,25,.6)}
+#prof.hidden{display:none}
+.pf-card{position:relative;width:min(380px,100%);max-height:92vh;overflow:auto;border-radius:22px;padding:22px 18px 18px;background:#2a0b3d;color:#fff;text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.pf-x{position:absolute;top:8px;right:12px;border:0;background:none;color:#fff;font-size:28px;line-height:1}
+#pfAv{display:flex;justify-content:center;margin-bottom:8px}
+.pf-card h4{margin:16px 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.7;text-align:left}
+.pf-row{display:flex;flex-wrap:wrap;gap:8px}
+.pf-row button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:16px;padding:8px 13px;font:inherit;font-size:14px}
+.pf-row button.on{background:linear-gradient(100deg,#e11d6a,#8a1a8f);border-color:transparent}
+.chathead #peerAv,.chathead .who{cursor:pointer}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
@@ -310,6 +320,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <div class="sp-acts"><button type="button" class="no" id="pwCancel">Cancel</button><button type="button" class="ok" id="pwSave">Save</button></div>
   </div>
 </div>
+
+<div id="prof" class="hidden" role="dialog" aria-modal="true"><div class="pf-card">
+  <button class="pf-x" id="pfX" aria-label="Close">&times;</button>
+  <div id="pfAv"></div><b id="pfName" style="font-size:20px"></b><br><small id="pfSt" style="opacity:.75"></small>
+  <h4>Message tone</h4><div class="pf-row" id="pfTones"></div>
+  <h4>Vibration</h4><div class="pf-row" id="pfVibs"></div>
+  <h4>All chats</h4><div class="pf-row" id="pfAll"></div>
+</div></div>
 
 <div id="callUI" class="hidden" data-mode="active" data-type="audio">
   <video id="remoteV" autoplay playsinline></video>
@@ -534,7 +552,7 @@ function watchUser(uid){
     if (peer && peer.uid === uid){ peer = users[uid]; renderPeerHead(); }
     renderList();
   });
-  onValue(ref(db, 'chatMeta/' + chatIdOf(me.uid, uid)), s => { meta[uid] = s.val(); renderList(); if (peer && peer.uid === uid) scheduleSeen(); });
+  onValue(ref(db, 'chatMeta/' + chatIdOf(me.uid, uid)), s => { const had = uid in meta, old = unreadOf(uid); meta[uid] = s.val(); if (had && unreadOf(uid) > old) notifyMsg(uid); renderList(); if (peer && peer.uid === uid) scheduleSeen(); });
 }
 function addContact(to){
   update(ref(db), { ['contacts/' + me.uid + '/' + to]: serverTimestamp(), ['contacts/' + to + '/' + me.uid]: serverTimestamp() }).catch(() => toast('Could not save the contact. Check the database rules.'));
@@ -1206,7 +1224,8 @@ window.onGoogleToken = t => signInWithCredential(auth, GoogleAuthProvider.creden
 window.onGoogleError = m => { $('#loginErr').textContent = m; };
 window.onBack = () => {
   const open = id => !$(id).classList.contains('hidden');
-  if (open('#viewer')) $('#viewerX').click();
+  if (open('#prof')) closeProf();
+  else if (open('#viewer')) $('#viewerX').click();
   else if (open('#mpop')) closePop();
   else if (open('#pwModal')) closePw();
   else if (open('#callUI')) return false;
@@ -1432,10 +1451,61 @@ renderHist(); renderConn();
 // { urls: 'turn:your.turn.server:443', username: '...', credential: '...' }
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 
-let call = null, incomingCall = null, ringCtx = null, ringTimer = null, toastT = null;
+let ringAudio = null, call = null, incomingCall = null, ringCtx = null, ringTimer = null, toastT = null;
 const fmtDur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3800); }
 function setInChat(v){ if (me) update(ref(db, 'users/' + me.uid), { inChat: v }).catch(() => {}); }
+
+/* --- message tones, vibration, profile --- */
+const TONES = [['default', 'Default'], ['t1', 'Tone 1'], ['t2', 'Tone 2'], ['t3', 'Tone 3'], ['t4', 'Tone 4'], ['mute', 'Silent']];
+const VIBS = { default: [0, 120], none: null, short: [0, 120], double: [0, 120, 90, 120], long: [0, 500] };
+const rd = (k, d) => { try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch { return d; } };
+const gsnd = () => rd('mc_snd', { on: true, vib: true });
+const psOf = uid => rd('mc_ps_' + uid, { tone: 'default', vib: 'default' });
+const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const audios = {};
+function playTone(id){
+  Object.values(audios).forEach(a => a.pause());
+  const a = audios[id] || (audios[id] = new Audio('tones/' + id + '.mp3'));
+  a.currentTime = 0; a.play().catch(() => {});
+}
+function buzz(name){
+  const pat = VIBS[name]; if (!pat) return;
+  if (window.AndroidApp && AndroidApp.vibrate) AndroidApp.vibrate(pat.join(','));
+  else if (navigator.vibrate) navigator.vibrate(pat);
+}
+function notifyMsg(uid){
+  const g = gsnd(), p = psOf(uid);
+  if (g.on && p.tone !== 'mute') playTone(p.tone === 'default' ? 't1' : p.tone);
+  if (g.vib && p.vib !== 'none') buzz(p.vib);
+}
+function closeProf(){ $('#prof').classList.add('hidden'); Object.values(audios).forEach(a => a.pause()); }
+function openProf(){
+  if (!peer) return;
+  const uid = peer.uid;
+  $('#pfAv').replaceChildren(avatar(peer, 84));
+  $('#pfName').textContent = peer.name || '';
+  $('#pfSt').textContent = $('#peerStatus').textContent;
+  const chips = (box, items, on, pick) => {
+    box.replaceChildren(...items.map(([id, label]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      if (on(id)) b.className = 'on';
+      b.onclick = () => { pick(id); draw(); }; return b;
+    }));
+  };
+  const draw = () => {
+    const p = psOf(uid), g = gsnd();
+    chips($('#pfTones'), TONES, id => p.tone === id, id => { wr('mc_ps_' + uid, { ...p, tone: id }); if (id !== 'mute') playTone(id === 'default' ? 't1' : id); });
+    chips($('#pfVibs'), [['default', 'Default'], ['short', 'Short'], ['double', 'Double'], ['long', 'Long'], ['none', 'Off']], id => p.vib === id, id => { wr('mc_ps_' + uid, { ...p, vib: id }); if (id !== 'none') buzz(id); });
+    chips($('#pfAll'), [['on', 'Message sounds: ' + (g.on ? 'On' : 'Off')], ['vib', 'Vibration: ' + (g.vib ? 'On' : 'Off')]], () => false,
+      id => wr('mc_snd', id === 'on' ? { ...g, on: !g.on } : { ...g, vib: !g.vib }));
+  };
+  draw(); $('#prof').classList.remove('hidden');
+}
+$('#pfX').onclick = closeProf;
+$('#prof').addEventListener('click', e => { if (e.target.id === 'prof') closeProf(); });
+$('#peerAv').onclick = openProf;
+$('.chathead .who').onclick = openProf;
 
 /* --- ringtone --- */
 function beep(f, d){
@@ -1449,13 +1519,21 @@ function beep(f, d){
 }
 function startRing(incoming){
   stopRing();
-  const pat = () => {
-    beep(incoming ? 880 : 440, .35); setTimeout(() => beep(incoming ? 660 : 440, .35), 450);
-    if (incoming && navigator.vibrate) navigator.vibrate([300, 150, 300]);
-  };
+  if (incoming){
+    ringAudio = ringAudio || Object.assign(new Audio('tones/ring.mp3'), { loop: true });
+    ringAudio.currentTime = 0; ringAudio.play().catch(() => {});
+    const v = () => { if (window.AndroidApp && AndroidApp.vibrate) AndroidApp.vibrate('0,300,150,300'); else if (navigator.vibrate) navigator.vibrate([300, 150, 300]); };
+    v(); ringTimer = setInterval(v, 2500);
+    return;
+  }
+  const pat = () => { beep(440, .35); setTimeout(() => beep(440, .35), 450); };
   pat(); ringTimer = setInterval(pat, 2500);
 }
-function stopRing(){ clearInterval(ringTimer); ringTimer = null; if (navigator.vibrate) navigator.vibrate(0); }
+function stopRing(){
+  clearInterval(ringTimer); ringTimer = null;
+  if (ringAudio) ringAudio.pause();
+  if (navigator.vibrate) navigator.vibrate(0);
+}
 
 /* --- call screen --- */
 function showCallUI(mode, type, uid){
