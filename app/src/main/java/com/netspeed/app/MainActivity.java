@@ -2,6 +2,9 @@ package com.netspeed.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -16,6 +19,8 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     private WebView web;
     private ValueCallback<Uri[]> files;
+    private MediaPlayer tone;
+    private void stopNative() { if (tone != null) { try { tone.release(); } catch (Exception ignored) {} tone = null; } }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -86,6 +91,25 @@ public class MainActivity extends Activity {
             for (int i = 0; i < a.length; i++) t[i] = Long.parseLong(a[i].trim());
             getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createWaveform(t, -1));
         }
+        @JavascriptInterface public void playTone(String id, boolean loop) {
+            runOnUiThread(() -> {
+                stopNative();
+                try (AssetFileDescriptor fd = getAssets().openFd("tones/" + id + ".mp3")) {
+                    MediaPlayer m = new MediaPlayer();
+                    m.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(loop ? AudioAttributes.USAGE_NOTIFICATION_RINGTONE : AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                    m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                    m.setLooping(loop);
+                    m.setOnPreparedListener(MediaPlayer::start);
+                    m.setOnCompletionListener(x -> { x.release(); if (tone == x) tone = null; });
+                    m.setOnErrorListener((x, a, b) -> { x.release(); if (tone == x) tone = null; return true; });
+                    tone = m;
+                    m.prepareAsync();
+                } catch (Exception ignored) {}
+            });
+        }
+        @JavascriptInterface public void stopTone() { runOnUiThread(MainActivity.this::stopNative); }
         @JavascriptInterface public void updateHead(int n) { HeadService.setCount(n); }
         @JavascriptInterface public void hideHead() { stopService(new Intent(MainActivity.this, HeadService.class)); }
         @JavascriptInterface public void openApp() { startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
