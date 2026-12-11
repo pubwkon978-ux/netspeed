@@ -1471,9 +1471,10 @@ async function getBuf(id){
   if (!bufs[id]) bufs[id] = fetch('tones/' + id + '.mp3').then(r => r.arrayBuffer()).then(ab => ctx().decodeAudioData(ab));
   return bufs[id];
 }
-function stopTone(){ playTok++; try { curSrc && curSrc.stop(); } catch {} curSrc = null; }
+function stopTone(){ if (window.AndroidApp && AndroidApp.stopTone) AndroidApp.stopTone(); playTok++; try { curSrc && curSrc.stop(); } catch {} curSrc = null; }
 async function playTone(id, loop){
   stopTone(); const tk = playTok;
+  if (window.AndroidApp && AndroidApp.playTone){ AndroidApp.playTone(id, !!loop); return; }   // the Android app plays it natively
   try {
     if (ctx().state === 'suspended') ctx().resume();
     const b = await getBuf(id);
