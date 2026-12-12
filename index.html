@@ -272,6 +272,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .chathead #peerAv,.chathead .who{cursor:pointer}
 #updBtn{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:linear-gradient(100deg,#e11d6a,#8a1a8f);color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
 #updBtn.hidden{display:none}
+#logout{margin-left:auto}
+#moreOv{position:fixed;inset:0;z-index:80}
+#moreOv.hidden{display:none}
+#moreMenu{position:absolute;top:calc(56px + env(safe-area-inset-top));right:10px;min-width:210px;background:#2a0b3d;color:#fff;border-radius:14px;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+#moreMenu button{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;padding:12px 14px;border-radius:10px;text-align:left}
+#moreMenu button:active{background:rgba(255,255,255,.12)}
+#moreMenu .ver{padding:10px 14px;font-size:13px;opacity:.65}
+#moreMenu .danger{color:#ff6b8b}
 #apkBtn{position:fixed;left:50%;bottom:148px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:#0f766e;color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
 #apkBtn.hidden{display:none}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
@@ -360,6 +368,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   </div>
 </div>
 <div id="toast" class="hidden" role="status"></div>
+<div id="moreOv" class="hidden"><div id="moreMenu"></div></div>
 <div id="selBar" class="hidden"><button id="selX" type="button">&#10005;</button><b id="selN"></b><button id="selDel" type="button">Delete</button></div>
 <div id="mpop" class="hidden"><div id="mpBar"></div><div id="mpMenu"></div></div>
 <div id="viewer" class="hidden"><img id="viewerImg" alt=""><button id="viewerX" aria-label="Close">&times;</button></div>
@@ -388,7 +397,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <aside class="side">
     <div class="sidehead">
       <div class="me"><span id="meAv"></span><div style="min-width:0"><div class="brand">My Chat</div><div class="myname" id="meName"></div></div></div>
-      <button class="iconbtn lockbtn" title="Lock" aria-label="Lock" style="margin-left:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
       <button class="iconbtn" id="logout" title="Log out" aria-label="Log out">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
       </button>
@@ -411,9 +419,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         <span id="peerAv"></span>
         <div class="who"><b id="peerName"></b><small id="peerStatus"></small></div>
         <button class="iconbtn" id="miniBtn" title="Chat head" aria-label="Minimise to chat head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
-        <button class="iconbtn" id="callA" title="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
-        <button class="iconbtn" id="callV" title="Video call" aria-label="Video call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
-        <button class="iconbtn lockbtn" title="Lock" aria-label="Lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+        <button class="iconbtn" id="callA" style="display:none" title="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+        <button class="iconbtn" id="callV" style="display:none" title="Video call" aria-label="Video call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+        <button class="iconbtn" id="moreBtn" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
       </div>
       <div id="msgs"></div>
       <div id="replybar" class="hidden"><div class="rpbody"><b id="rpName"></b><span id="rpText"></span></div><button id="rpX" aria-label="Cancel reply">&times;</button></div>
@@ -1316,12 +1324,35 @@ $('#updBtn').onclick = () => {
   if (newHtml && AndroidApp.saveUpdate(newHtml)) location.reload(); else toast('Update failed. Try again later.');
 };
 
+/* --- chat menu (3 dots) --- */
+const SITE_VER = '1.4';
+$('#pfVer').textContent = 'Version ' + SITE_VER;
+function closeMore(){ $('#moreOv').classList.add('hidden'); }
+$('#moreBtn').onclick = () => {
+  const menu = $('#moreMenu'); menu.replaceChildren();
+  const item = (label, fn, cls) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
+    b.onclick = () => { closeMore(); fn(); }; menu.appendChild(b);
+  };
+  item('Audio call', () => $('#callA').click());
+  item('Video call', () => $('#callV').click());
+  item('Lock', lockChat);
+  item('Settings', openProf);
+  const v = document.createElement('div'); v.className = 'ver';
+  v.textContent = 'App version: ' + (window.AndroidApp && AndroidApp.appVersion ? 'build ' + AndroidApp.appVersion() + ', ' : '') + 'site ' + SITE_VER;
+  menu.appendChild(v);
+  item('Sign out', () => $('#logout').click(), 'danger');
+  $('#moreOv').classList.remove('hidden');
+};
+$('#moreOv').addEventListener('click', e => { if (e.target.id === 'moreOv') closeMore(); });
+
 /* --- Android app bridge --- */
 window.onGoogleToken = t => signInWithCredential(auth, GoogleAuthProvider.credential(t)).catch(e => { $('#loginErr').textContent = 'Could not sign in: ' + e.code; });
 window.onGoogleError = m => { $('#loginErr').textContent = m; };
 window.onBack = () => {
   const open = id => !$(id).classList.contains('hidden');
-  if (selMode) clearSel();
+  if (open('#moreOv')) closeMore();
+  else if (selMode) clearSel();
   else if (open('#prof')) closeProf();
   else if (open('#viewer')) $('#viewerX').click();
   else if (open('#mpop')) closePop();
