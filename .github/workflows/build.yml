@@ -1,5 +1,10 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths: ['app/**', 'tones/**', '.github/**', 'build.gradle', 'settings.gradle']
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +25,14 @@ jobs:
         run: |
           test -n "$APP_KEY" || { echo "APP_KEY secret is missing"; exit 1; }
           echo "$APP_KEY" | base64 -d > app/app.p12
-      - run: gradle assembleDebug
+      - run: gradle assembleDebug -Pvc=${{ github.run_number }}
+      - run: cp app/build/outputs/apk/debug/app-debug.apk NetSpeed.apk
       - uses: actions/upload-artifact@v4
-        with: { name: NetSpeed-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: NetSpeed-apk, path: NetSpeed.apk }
+      - name: Publish release (the app downloads this)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: NetSpeed.apk
+          make_latest: true
