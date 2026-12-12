@@ -116,7 +116,9 @@ public class MainActivity extends Activity {
             for (int i = 0; i < a.length; i++) t[i] = Long.parseLong(a[i].trim());
             getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createWaveform(t, -1));
         }
-        @JavascriptInterface public void playTone(String id, boolean loop) {
+        @JavascriptInterface public boolean toneOk() { return true; }
+        @JavascriptInterface public boolean playTone(String id, boolean loop) {
+            try (AssetFileDescriptor t = getAssets().openFd("tones/" + id + ".mp3")) { } catch (Exception e) { return false; }   // file missing: the page falls back
             runOnUiThread(() -> {
                 stopNative();
                 try (AssetFileDescriptor fd = getAssets().openFd("tones/" + id + ".mp3")) {
@@ -133,6 +135,7 @@ public class MainActivity extends Activity {
                     m.prepareAsync();
                 } catch (Exception ignored) {}
             });
+            return true;
         }
         @JavascriptInterface public void stopTone() { runOnUiThread(MainActivity.this::stopNative); }
         @JavascriptInterface public void pageOk() { pageOk = true; }
