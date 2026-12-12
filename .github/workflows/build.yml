@@ -13,6 +13,7 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           cp index.html manifest.webmanifest *.png app/src/main/assets/
+          cp -r tones app/src/main/assets/
       - name: Restore signing key
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
