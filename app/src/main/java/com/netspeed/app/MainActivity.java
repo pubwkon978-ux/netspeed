@@ -8,6 +8,10 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.content.SharedPreferences;
 import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import androidx.core.content.FileProvider;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import android.os.Bundle;
@@ -139,6 +143,37 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void stopTone() { runOnUiThread(MainActivity.this::stopNative); }
         @JavascriptInterface public void pageOk() { pageOk = true; }
+        @JavascriptInterface public int appVersion() {
+            try { return (int) getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); } catch (Exception e) { return 0; }
+        }
+        @JavascriptInterface public void installApk(String url) {
+            if (!url.startsWith("https://github.com/pubwkon978-ux/netspeed/releases/download/")) return;
+            runOnUiThread(() -> {
+                if (!getPackageManager().canRequestPackageInstalls()) {
+                    Toast.makeText(MainActivity.this, "Allow installs from this app, then tap the update button again", Toast.LENGTH_LONG).show();
+                    startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                    return;
+                }
+                Toast.makeText(MainActivity.this, "Downloading the update...", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        File d = new File(getCacheDir(), "update"); d.mkdirs();
+                        File f = new File(d, "NetSpeed.apk");
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                        try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(f)) {
+                            byte[] buf = new byte[16384]; int n;
+                            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                        }
+                        Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fp", f);
+                        startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "Download failed. Try again.", Toast.LENGTH_LONG).show());
+                    }
+                }).start();
+            });
+        }
         @JavascriptInterface public boolean saveUpdate(String html) {
             try {
                 File d = new File(getFilesDir(), "web"); d.mkdirs();

@@ -272,6 +272,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .chathead #peerAv,.chathead .who{cursor:pointer}
 #updBtn{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:linear-gradient(100deg,#e11d6a,#8a1a8f);color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
 #updBtn.hidden{display:none}
+#apkBtn{position:fixed;left:50%;bottom:148px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:#0f766e;color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
+#apkBtn.hidden{display:none}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
@@ -338,7 +340,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <h4>Message tone</h4><div class="pf-row" id="pfTones"></div>
   <h4>Vibration</h4><div class="pf-row" id="pfVibs"></div>
   <h4>All chats</h4><div class="pf-row" id="pfAll"></div>
-  <p id="pfVer" style="margin-top:22px;font-size:12px;opacity:.5">Version 1.2</p>
+  <p id="pfVer" style="margin-top:22px;font-size:12px;opacity:.5">Version 1.3</p>
 </div></div>
 
 <div id="callUI" class="hidden" data-mode="active" data-type="audio">
@@ -365,6 +367,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button id="fhead" class="hidden" type="button" aria-label="Open chat"><span id="chAv"></span><i id="chBadge" class="hidden"></i></button>
 
 <div id="chatRoot" class="hidden">
+  <button id="apkBtn" class="hidden" type="button">New app version. Tap to install</button>
   <button id="updBtn" class="hidden" type="button">You have a new update. Tap to update</button>
 
 <!-- LOGIN -->
@@ -1289,6 +1292,7 @@ let newHtml = null, lastChk = 0;
 async function checkUpdate(){
   if (!window.AndroidApp || !AndroidApp.saveUpdate || locked || Date.now() - lastChk < 60000) return;
   lastChk = Date.now();
+  checkApk();
   try {
     const [a, b] = await Promise.all([
       fetch('index.html', { cache: 'no-store' }).then(r => r.text()),
@@ -1297,6 +1301,17 @@ async function checkUpdate(){
     if (b !== a && b.includes('</html>') && b.length > 20000){ newHtml = b; $('#updBtn').classList.remove('hidden'); }
   } catch {}
 }
+let apkUrl = '';
+async function checkApk(){
+  if (!AndroidApp.appVersion) return;
+  try {
+    const j = await (await fetch('https://api.github.com/repos/pubwkon978-ux/netspeed/releases/latest')).json();
+    const n = parseInt(String(j.tag_name).replace(/\D/g, '')) || 0;
+    const a = (j.assets || []).find(x => x.name === 'NetSpeed.apk');
+    if (a && n > AndroidApp.appVersion()){ apkUrl = a.browser_download_url; $('#apkBtn').classList.remove('hidden'); }
+  } catch {}
+}
+$('#apkBtn').onclick = () => { if (apkUrl) AndroidApp.installApk(apkUrl); };
 $('#updBtn').onclick = () => {
   if (newHtml && AndroidApp.saveUpdate(newHtml)) location.reload(); else toast('Update failed. Try again later.');
 };
