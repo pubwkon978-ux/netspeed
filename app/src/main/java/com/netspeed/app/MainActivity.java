@@ -15,6 +15,7 @@ import androidx.core.content.FileProvider;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.provider.Settings;
 import android.webkit.*;
 import android.widget.Toast;
@@ -194,8 +195,15 @@ public class MainActivity extends Activity {
     }
 
     // opening the app from its icon while the head is showing also returns to the chat
+    @Override protected void onPause() {
+        // hide the chat from the recent-apps thumbnail while the app is in the background
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        super.onPause();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (HeadService.running) js("window.onHeadTap()");
     }
 
