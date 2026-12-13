@@ -282,6 +282,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #moreMenu .danger{color:#ff6b8b}
 #apkBtn{position:fixed;left:50%;bottom:148px;transform:translateX(-50%);z-index:56;border:0;border-radius:22px;padding:12px 20px;background:#0f766e;color:#fff;font:600 15px inherit;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
 #apkBtn.hidden{display:none}
+.app body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.app input,.app textarea{-webkit-user-select:text;user-select:text}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
@@ -1324,8 +1326,11 @@ $('#updBtn').onclick = () => {
   if (newHtml && AndroidApp.saveUpdate(newHtml)) location.reload(); else toast('Update failed. Try again later.');
 };
 
+/* in the Android app, long-press must not select page text */
+if (window.AndroidApp) document.documentElement.classList.add('app');
+
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.4';
+const SITE_VER = '1.5';
 $('#pfVer').textContent = 'Version ' + SITE_VER;
 function closeMore(){ $('#moreOv').classList.add('hidden'); }
 $('#moreBtn').onclick = () => {
