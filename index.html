@@ -527,6 +527,7 @@ $('#gbtn').onclick = async () => {
 $('#logout').onclick = async () => {
   try { if (me) await update(ref(db, 'users/' + me.uid), { online: false, inChat: false, lastSeen: serverTimestamp() }); } catch {}
   if (window.AndroidApp) AndroidApp.signOut();
+  clearTimeout(saveT); dirty.clear(); stateDirty = false; await cacheClear();
   await signOut(auth); location.reload();
 };
 
@@ -537,11 +538,57 @@ onAuthStateChanged(auth, user => {
   startApp();
 });
 
+/* =====================================================================
+   Offline copy: chat list and messages are also saved on this phone
+   ===================================================================== */
+let online = false;
+const CACHE_MAX = 1000;              // messages kept per chat
+const cacheDb = new Promise(res => {
+  try { const r = indexedDB.open('mychat-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }
+  catch { res(null); }
+});
+async function cacheGet(k){ const d = await cacheDb; if (!d) return null; return new Promise(res => { try { const q = d.transaction('c').objectStore('c').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch { res(null); } }); }
+async function cachePut(k, v){ const d = await cacheDb; if (!d) return; try { d.transaction('c', 'readwrite').objectStore('c').put(v, k); } catch {} }
+async function cacheClear(){ const d = await cacheDb; if (!d) return; return new Promise(res => { try { const t = d.transaction('c', 'readwrite'); t.objectStore('c').clear(); t.oncomplete = t.onerror = t.onabort = () => res(); } catch { res(); } }); }
+
+const chatCache = {}, dirty = new Set();
+let saveT = null, stateDirty = false;
+const getChat = cid => chatCache[cid] || (chatCache[cid] = cacheGet(me.uid + ':c:' + cid).then(v => v || {}));
+function flushCache(){
+  clearTimeout(saveT); saveT = null;
+  if (!me) return;
+  if (stateDirty){ stateDirty = false; cachePut(me.uid + ':state', { contacts, users, meta }); }
+  dirty.forEach(cid => getChat(cid).then(c => {
+    Object.keys(c).sort().slice(0, -CACHE_MAX).forEach(k => delete c[k]);
+    cachePut(me.uid + ':c:' + cid, c);
+  }));
+  dirty.clear();
+}
+const saveSoon = () => { if (!saveT) saveT = setTimeout(flushCache, 400); };
+function saveState(){ if (online){ stateDirty = true; saveSoon(); } }
+function cacheMsg(cid, k, m){
+  if (!online && m.from === me.uid) return;      // not sent yet: do not save it as sent
+  getChat(cid).then(c => { c[k] = { ...m }; dirty.add(cid); saveSoon(); });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushCache(); });
+/* keep the latest messages of every chat saved, even chats that are not opened */
+function syncChat(cid){
+  const q = query(ref(db, 'chats/' + cid), limitToLast(50));
+  onChildAdded(q, s => cacheMsg(cid, s.key, s.val()));
+  onChildChanged(q, s => cacheMsg(cid, s.key, s.val()));
+}
+
 /* ---------- app start ---------- */
 const userName = () => (me.email || '').split('@')[0] || me.displayName || 'Friend';
 let started = false;
-function startApp(){
+async function startApp(){
   if (started) return; started = true;
+  const saved = await cacheGet(me.uid + ':state');        // show the saved chat list first
+  if (saved){
+    contacts = saved.contacts || {}; users = saved.users || {}; meta = saved.meta || {};
+    Object.values(users).forEach(u => { u.online = false; });
+    renderList();
+  }
   const myRef = ref(db, 'users/' + me.uid);
   update(myRef, { uid: me.uid, name: userName(), photo: me.photoURL || '', inChat: false });
 
@@ -549,7 +596,9 @@ function startApp(){
   $('#meName').textContent = userName();
 
   onValue(ref(db, '.info/connected'), s => {
-    if (!s.val()) return;
+    online = !!s.val();
+    if (!online) return;
+    saveState();
     onDisconnect(myRef).update({ online: false, inChat: false, lastSeen: serverTimestamp() })
       .then(() => update(myRef, { online: true, inChat: !locked }));
   });
@@ -558,8 +607,10 @@ function startApp(){
   onValue(ref(db, 'contacts/' + me.uid), snap => {
     contacts = snap.val() || {};
     Object.keys(contacts).forEach(watchUser);
+    saveState();
     renderList();
   });
+  Object.keys(contacts).forEach(watchUser);
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden){ scheduleSeen(); checkUpdate(); } });
   window.addEventListener('focus', scheduleSeen);
@@ -575,11 +626,12 @@ function watchUser(uid){
   metaWatched.add(uid);
   onValue(ref(db, 'users/' + uid), s => {
     if (!s.val()) return;
-    users[uid] = s.val();
+    users[uid] = s.val(); saveState();
     if (peer && peer.uid === uid){ peer = users[uid]; renderPeerHead(); }
     renderList();
   });
-  onValue(ref(db, 'chatMeta/' + chatIdOf(me.uid, uid)), s => { const had = uid in meta, old = unreadOf(uid); meta[uid] = s.val(); if (had && unreadOf(uid) > old) notifyMsg(uid); renderList(); if (peer && peer.uid === uid) scheduleSeen(); });
+  onValue(ref(db, 'chatMeta/' + chatIdOf(me.uid, uid)), s => { const had = uid in meta, old = unreadOf(uid); meta[uid] = s.val(); saveState(); if (had && unreadOf(uid) > old) notifyMsg(uid); renderList(); if (peer && peer.uid === uid) scheduleSeen(); });
+  syncChat(chatIdOf(me.uid, uid));
 }
 function addContact(to){
   update(ref(db), { ['contacts/' + me.uid + '/' + to]: serverTimestamp(), ['contacts/' + to + '/' + me.uid]: serverTimestamp() }).catch(() => toast('Could not save the contact. Check the database rules.'));
@@ -653,17 +705,39 @@ function toBottom(){ const b = $('#msgs'); b.scrollTop = b.scrollHeight; }
 function loadMsgs(n, fromBottom){
   unsubs.forEach(f => f()); unsubs = []; msgs = {}; lastDay = '';
   const box = $('#msgs'); box.replaceChildren(); box.style.visibility = 'hidden';
-  const q = query(ref(db, 'chats/' + chatId), limitToLast(n));
-  unsubs.push(onChildAdded(q, s => addMsg(s.key, s.val())));
-  unsubs.push(onChildChanged(q, s => updMsg(s.key, s.val())));
+  const cid = chatId;
+  let alive = true, live = false;
+  unsubs.push(() => { alive = false; });
+  const older = () => {
+    const b = document.createElement('button'); b.className = 'older'; b.type = 'button'; b.textContent = 'Load older messages';
+    b.onclick = () => loadMsgs(n + 50, box.scrollHeight - box.scrollTop);
+    box.prepend(b);
+  };
+  const place = from => { box.scrollTop = from ? box.scrollHeight - from : box.scrollHeight; box.style.visibility = ''; };
+
+  /* 1. what is saved on this phone */
+  getChat(cid).then(c => {
+    if (!alive || live) return;
+    const all = { ...c, ...msgs }, keys = Object.keys(all).sort();
+    msgs = {}; lastDay = ''; box.replaceChildren();
+    keys.slice(-n).forEach(k => addMsg(k, { ...all[k] }));
+    if (keys.length > n) older();
+    place(fromBottom);
+  });
+
+  /* 2. what the server has (runs when there is internet) */
+  const q = query(ref(db, 'chats/' + cid), limitToLast(n));
+  const put = s => { cacheMsg(cid, s.key, s.val()); msgs[s.key] ? updMsg(s.key, s.val()) : addMsg(s.key, s.val()); };
+  unsubs.push(onChildAdded(q, put));
+  unsubs.push(onChildChanged(q, put));
   unsubs.push(onValue(q, s => {
-    if (s.size >= n){
-      const b = document.createElement('button'); b.className = 'older'; b.type = 'button'; b.textContent = 'Load older messages';
-      b.onclick = () => loadMsgs(n + 50, box.scrollHeight - box.scrollTop);
-      box.prepend(b);
-    }
-    box.scrollTop = fromBottom ? box.scrollHeight - fromBottom : box.scrollHeight;
-    box.style.visibility = '';
+    if (!alive) return;
+    const gap = box.scrollHeight - box.scrollTop;
+    const up = gap - box.clientHeight > 140;
+    live = true; msgs = {}; lastDay = ''; box.replaceChildren();
+    s.forEach(c => { cacheMsg(cid, c.key, c.val()); addMsg(c.key, c.val()); });
+    if (s.size >= n) older();
+    place(fromBottom || (up ? gap : 0));
   }, { onlyOnce: true }));
 }
 /* photos and videos grow after loading: stay at the bottom */
@@ -1330,7 +1404,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.5';
+const SITE_VER = '1.6';
 $('#pfVer').textContent = 'Version ' + SITE_VER;
 function closeMore(){ $('#moreOv').classList.add('hidden'); }
 $('#moreBtn').onclick = () => {
