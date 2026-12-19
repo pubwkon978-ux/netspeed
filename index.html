@@ -118,11 +118,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @keyframes flashb{0%,100%{filter:none}30%{filter:brightness(1.35) drop-shadow(0 0 6px rgba(154,243,255,.9))}}
 .reacts{margin:-7px 12px 4px;position:relative;z-index:1}
 .rpill{background:#fff;color:#333;border-radius:999px;padding:1px 8px;font-size:14px;line-height:1.5;box-shadow:0 2px 6px rgba(10,0,30,.35)}
-#replybar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(26,4,44,.97);border-top:1px solid rgba(255,255,255,.1)}
-#replybar .rpbody{flex:1;min-width:0;border-left:3px solid var(--rose);padding-left:10px}
-#replybar b{display:block;font-size:13px}
-#replybar span{display:block;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#replybar button{width:34px;height:34px;font-size:24px;color:#fff;opacity:.8;flex:none}
+#replybar,#editbar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(26,4,44,.97);border-top:1px solid rgba(255,255,255,.1)}
+#replybar .rpbody,#editbar .rpbody{flex:1;min-width:0;border-left:3px solid var(--rose);padding-left:10px}
+#replybar b,#editbar b{display:block;font-size:13px}
+#replybar span,#editbar span{display:block;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#replybar button,#editbar button{width:34px;height:34px;font-size:24px;color:#fff;opacity:.8;flex:none}
 .row{touch-action:pan-y}
 .row.sel .bub{outline:2px solid #ff4d8d;outline-offset:2px}
 #selBar{position:fixed;top:0;left:0;right:0;z-index:70;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#3a0d4f;color:#fff;box-shadow:0 4px 18px rgba(10,0,30,.4)}
@@ -285,6 +285,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .app body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .app input,.app textarea{-webkit-user-select:text;user-select:text}
 .older{align-self:center;margin:2px 0 8px;padding:7px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+
+/* ===== chat panel: floating chat over other apps (opened from the chat head) ===== */
+#pback{display:none;position:fixed;inset:0;z-index:49;background:rgba(0,0,0,.45)}
+#pfull,#pclose{display:none}
+html.panel,html.panel body{background:transparent!important}
+html.panel #pback{display:block}
+html.panel #pfull,html.panel #pclose{display:grid}
+html.panel #speed,html.panel #apkBtn,html.panel #updBtn,html.panel #fhead{display:none!important}
+html.panel #chatRoot{inset:auto;left:10px;right:10px;bottom:10px;height:min(86%,700px);border-radius:20px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+html.panel #app{position:absolute;inset:0;height:100%}
+html.panel .side{display:none!important}
+html.panel .chat{position:absolute!important;inset:0!important;transform:none!important}
+html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
 </style>
 </head>
 <body>
@@ -350,7 +363,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <h4>Message tone</h4><div class="pf-row" id="pfTones"></div>
   <h4>Vibration</h4><div class="pf-row" id="pfVibs"></div>
   <h4>All chats</h4><div class="pf-row" id="pfAll"></div>
-  <p id="pfVer" style="margin-top:22px;font-size:12px;opacity:.5">Version 1.3</p>
+  <p id="pfVer" style="margin-top:22px;font-size:12px;opacity:.5">Version 1.7</p>
 </div></div>
 
 <div id="callUI" class="hidden" data-mode="active" data-type="audio">
@@ -377,6 +390,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <button id="fhead" class="hidden" type="button" aria-label="Open chat"><span id="chAv"></span><i id="chBadge" class="hidden"></i></button>
 
+<div id="pback"></div>
 <div id="chatRoot" class="hidden">
   <button id="apkBtn" class="hidden" type="button">New app version. Tap to install</button>
   <button id="updBtn" class="hidden" type="button">You have a new update. Tap to update</button>
@@ -421,11 +435,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         <span id="peerAv"></span>
         <div class="who"><b id="peerName"></b><small id="peerStatus"></small></div>
         <button class="iconbtn" id="miniBtn" title="Chat head" aria-label="Minimise to chat head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="iconbtn" id="pfull" type="button" title="Open full app" aria-label="Open full app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
+        <button class="iconbtn" id="pclose" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <button class="iconbtn" id="callA" style="display:none" title="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
         <button class="iconbtn" id="callV" style="display:none" title="Video call" aria-label="Video call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
         <button class="iconbtn" id="moreBtn" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
       </div>
       <div id="msgs"></div>
+      <div id="editbar" class="hidden"><div class="rpbody"><b>Edit message</b><span id="edText"></span></div><button id="edX" aria-label="Cancel edit">&times;</button></div>
       <div id="replybar" class="hidden"><div class="rpbody"><b id="rpName"></b><span id="rpText"></span></div><button id="rpX" aria-label="Cancel reply">&times;</button></div>
       <div class="composer">
         <button class="attachbtn" id="attach" aria-label="Send file" title="Send photo, video or file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
@@ -746,7 +763,7 @@ function loadMsgs(n, fromBottom){
 }, true));
 
 function openChat(u){
-  clearReply(); clearSel();
+  clearReply(); clearSel(); cancelEdit();
   peer = u; chatId = chatIdOf(me.uid, u.uid);
   watchUser(u.uid);
   $('#noChat').classList.add('hidden'); $('#chatPane').classList.remove('hidden');
@@ -759,7 +776,7 @@ function openChat(u){
 }
 $('#back').onclick = () => {
   $('#app').classList.remove('chat-open');
-  unsubs.forEach(f => f()); unsubs = []; clearReply(); clearSel(); peer = null; chatId = null; renderList();
+  unsubs.forEach(f => f()); unsubs = []; clearReply(); clearSel(); cancelEdit(); peer = null; chatId = null; renderList();
 };
 
 function addMsg(k, m){
@@ -786,6 +803,8 @@ function updMsg(k, m){
   const row = $('#msgs').querySelector('.row[data-k="' + k + '"]');
   if (!row) return;
   if (m.deleted && !(prev && prev.deleted)){
+    row.querySelector('.bub').replaceWith(buildBub(k, m, m.from === me.uid));
+  } else if (m.kind !== 'file' && prev && (prev.text !== m.text || prev.edited !== m.edited)){
     row.querySelector('.bub').replaceWith(buildBub(k, m, m.from === me.uid));
   } else {
     const meta_ = row.querySelector('.meta');
@@ -816,7 +835,7 @@ function refreshSeen(){
 let seenT;
 function scheduleSeen(){ clearTimeout(seenT); seenT = setTimeout(markSeen, 200); }
 function markSeen(){
-  if (!peer || !chatId || document.hidden || locked || mini) return;
+  if (!peer || !chatId || document.hidden || locked || (mini && !panel)) return;
   const up = {}; let any = false;
   for (const [k, m] of Object.entries(msgs)){
     if (m.from !== me.uid && m.status !== 'seen'){
@@ -841,6 +860,7 @@ inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.
 $('#send').onclick = () => { send(); inp.focus(); };
 
 function send(){
+  if (editing){ saveEdit(); return; }
   const text = inp.value.trim();
   if (!text || !peer) return;
   inp.value = ''; resize();
@@ -855,6 +875,43 @@ function sendText(cid, to, text, extra){
   runTransaction(ref(db, 'chatMeta/' + cid + '/unread/' + to), n => (n || 0) + 1);
 }
 
+
+/* ---------- edit your own message (only until the other person has seen it) ---------- */
+let editing = null;
+function startEdit(k){
+  const m = msgs[k];
+  if (!m || m.from !== me.uid || m.deleted || m.kind === 'file') return;
+  if (m.status === 'seen'){ toast('Already seen, so it cannot be edited.'); return; }
+  clearReply(); editing = k;
+  inp.value = m.text; resize();
+  $('#edText').textContent = m.text.slice(0, 120);
+  $('#editbar').classList.remove('hidden');
+  inp.focus();
+}
+function cancelEdit(){
+  if (!editing) return;
+  editing = null; inp.value = ''; resize(); $('#editbar').classList.add('hidden');
+}
+$('#edX').onclick = cancelEdit;
+async function saveEdit(){
+  const k = editing, text = inp.value.trim(), m = msgs[k], cid = chatId;
+  if (!k || !m || !cid){ cancelEdit(); return; }
+  if (!text){ toast('A message cannot be empty.'); return; }
+  if (text === m.text){ cancelEdit(); return; }
+  const last = Object.keys(msgs).sort().pop() === k;
+  cancelEdit();
+  try {
+    const r = await runTransaction(ref(db, 'chats/' + cid + '/' + k), cur => {
+      if (cur === null) return cur;
+      if (cur.deleted || cur.status === 'seen' || cur.from !== me.uid || cur.kind === 'file') return;   // seen meanwhile: leave it
+      cur.text = text; cur.edited = true; cur.editedAt = Date.now();
+      return cur;
+    });
+    if (!r.committed || !r.snapshot.val()){ toast('Already seen, so it cannot be edited.'); return; }
+    if (last) update(ref(db, 'chatMeta/' + cid), { lastText: text.slice(0, 80) }).catch(() => {});
+  } catch { toast('Could not edit. Try again.'); }
+}
+
 /* =====================================================================
    Long-press menu: emoji reactions, reply, copy / save, delete
    ===================================================================== */
@@ -865,6 +922,7 @@ function buildBub(k, m, mine){
   const bub = document.createElement('div'); bub.className = 'bub';
   const meta_ = document.createElement('span'); meta_.className = 'meta';
   const tm = document.createElement('span'); tm.textContent = fmtTime(m.ts); meta_.appendChild(tm);
+  if (m.edited && !m.deleted){ const ed = document.createElement('span'); ed.textContent = 'edited'; ed.style.cssText = 'font-size:11px;opacity:.75;margin-left:5px'; meta_.appendChild(ed); }
   if (mine) meta_.appendChild(tickEl(m.status));
   if (m.deleted){ bub.classList.add('del'); bub.append(document.createTextNode('\uD83D\uDEAB This message was deleted'), meta_); return bub; }
   if (m.reply) bub.appendChild(quoteEl(m.reply));
@@ -1010,6 +1068,7 @@ function openPop(row, bub){
   item('\u2705  Mark', () => { selMode = true; toggleSel(k); });
   if (m.kind === 'file'){ if (files[k] && files[k].blob) item('\uD83D\uDCBE  Save', () => saveFile(k, m)); }
   else item('\uD83D\uDCCB  Copy', () => copyText(m.text));
+  if (mine && m.kind !== 'file' && m.status !== 'seen') item('\u270F\uFE0F  Edit', () => startEdit(k));
   if (mine) item('\uD83D\uDDD1\uFE0F  Delete', () => deleteMsg(k), true);
   bub.classList.add('mhl');
   $('#mpop').classList.remove('hidden');
@@ -1326,7 +1385,7 @@ function savePw(pw){
 }
 
 /* --- chat head --- */
-let mini = false, headUid = null, drag = null;
+let mini = false, panel = false, headUid = null, drag = null;
 const unreadOf = id => (meta[id] && meta[id].unread && meta[id].unread[me.uid]) || 0;
 function drawHead(){
   if (!mini) return;
@@ -1344,7 +1403,31 @@ $('#miniBtn').onclick = () => {
   if (window.AndroidApp) AndroidApp.showHead(); else $('#fhead').classList.remove('hidden');
   drawHead();
 };
+/* chat head tapped in the Android app: only the chat opens, floating over whatever app is open */
+function panelUi(on){
+  panel = on;
+  document.documentElement.classList.toggle('panel', on);
+  if (window.AndroidApp && AndroidApp.setPanel) AndroidApp.setPanel(on);
+}
+function openPanel(){
+  if (!mini || locked) return;
+  if (!(headUid && users[headUid]) && !peer){ restoreChat(); return; }
+  panelUi(true);
+  $('#chatRoot').classList.remove('hidden');
+  if (headUid && users[headUid] && (!peer || peer.uid !== headUid)) openChat(users[headUid]); else { toBottom(); scheduleSeen(); }
+}
+function closePanel(){
+  if (!panel) return;
+  clearSel(); closePop(); cancelEdit();
+  panelUi(false);
+  $('#chatRoot').classList.add('hidden');
+  if (window.AndroidApp && AndroidApp.closePanel) AndroidApp.closePanel();
+}
+$('#pback').onclick = closePanel;
+$('#pclose').onclick = closePanel;
+$('#pfull').onclick = () => restoreChat();
 function restoreChat(){
+  if (panel) panelUi(false);
   if (window.AndroidApp) AndroidApp.hideHead();
   mini = false; $('#fhead').classList.add('hidden');
   $('#speed').classList.add('hidden'); $('#chatRoot').classList.remove('hidden');
@@ -1404,8 +1487,10 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.6';
-$('#pfVer').textContent = 'Version ' + SITE_VER;
+const SITE_VER = '1.7';
+/* one number: site version + app build, e.g. Version 1.7.23 */
+const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
+$('#pfVer').textContent = verText();
 function closeMore(){ $('#moreOv').classList.add('hidden'); }
 $('#moreBtn').onclick = () => {
   const menu = $('#moreMenu'); menu.replaceChildren();
@@ -1418,7 +1503,7 @@ $('#moreBtn').onclick = () => {
   item('Lock', lockChat);
   item('Settings', openProf);
   const v = document.createElement('div'); v.className = 'ver';
-  v.textContent = 'App version: ' + (window.AndroidApp && AndroidApp.appVersion ? 'build ' + AndroidApp.appVersion() + ', ' : '') + 'site ' + SITE_VER;
+  v.textContent = verText();
   menu.appendChild(v);
   item('Sign out', () => $('#logout').click(), 'danger');
   $('#moreOv').classList.remove('hidden');
@@ -1436,13 +1521,19 @@ window.onBack = () => {
   else if (open('#viewer')) $('#viewerX').click();
   else if (open('#mpop')) closePop();
   else if (open('#pwModal')) closePw();
+  else if (panel) closePanel();
   else if (open('#callUI')) return false;
   else if (locked) return false;
   else if ($('#app').classList.contains('chat-open')) $('#back').click();
   else lockChat();
   return true;
 };
-window.onHeadTap = () => { if (mini && !locked) restoreChat(); };
+window.onHeadTap = () => {
+  if (!mini || locked) return;
+  if (!(window.AndroidApp && AndroidApp.setPanel)) restoreChat();   // older app build: open the whole app
+  else if (panel) closePanel(); else openPanel();
+};
+window.onHeadFull = () => { if (mini && !locked) restoreChat(); };
 window.onHeadClose = () => { if (!locked) lockChat(); };
 
 /* --- lock / unlock --- */
@@ -1457,6 +1548,7 @@ function unlockChat(){
   checkUpdate();
 }
 function lockChat(){
+  if (panel) panelUi(false);
   mini = false; $('#fhead').classList.add('hidden');
   if (window.AndroidApp) AndroidApp.hideHead();
   if (call) endCall({ reason: 'Call ended' });
@@ -1706,7 +1798,7 @@ function buzz(name){
 }
 function notifyMsg(uid){
   // quiet while locked, and while you are inside that person's chat
-  const inChat = peer && peer.uid === uid && $('#app').classList.contains('chat-open') && !document.hidden && !mini;
+  const inChat = peer && peer.uid === uid && $('#app').classList.contains('chat-open') && !document.hidden && (!mini || panel);
   if (locked || inChat) return;
   const g = gsnd(), p = psOf(uid);
   if (g.on && p.tone !== 'mute') playTone(p.tone === 'default' ? 't1' : p.tone);

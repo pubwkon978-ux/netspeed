@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> files;
     private MediaPlayer tone;
-    private boolean pageOk;
+    private boolean pageOk, fromHead, skipResume;
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
     private File override() { return new File(new File(getFilesDir(), "web"), "index.html"); }
     private void stopNative() { if (tone != null) { try { tone.release(); } catch (Exception ignored) {} tone = null; } }
@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
             if (sp.getLong("lut", 0) != lut) { override().delete(); sp.edit().putLong("lut", lut).apply(); }
         } catch (Exception ignored) {}
         web = new WebView(this);
+        web.setBackgroundColor(0xFFF3F7FF);   // opaque until the chat panel needs to be see-through
         web.setFitsSystemWindows(true);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -79,6 +80,7 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (files != null) files.onReceiveValue(null);
                 files = cb;
+                skipResume = true;   // coming back from the file picker must not close the chat panel
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 startActivityForResult(i, 2);
@@ -108,7 +110,7 @@ public class MainActivity extends Activity {
                 if (!Settings.canDrawOverlays(MainActivity.this)) {
                     Toast.makeText(MainActivity.this, "Allow 'Display over other apps', then tap the chat head button again", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
-                    js("window.onHeadTap()");
+                    js("window.onHeadFull()");
                     return;
                 }
                 startForegroundService(new Intent(MainActivity.this, HeadService.class));
@@ -183,6 +185,8 @@ public class MainActivity extends Activity {
                 return t.renameTo(override());
             } catch (Exception e) { return false; }
         }
+        @JavascriptInterface public void setPanel(boolean on) { runOnUiThread(() -> web.setBackgroundColor(on ? 0 : 0xFFF3F7FF)); }
+        @JavascriptInterface public void closePanel() { runOnUiThread(() -> moveTaskToBack(true)); }
         @JavascriptInterface public void updateHead(int n) { HeadService.setCount(n); }
         @JavascriptInterface public void hideHead() { stopService(new Intent(MainActivity.this, HeadService.class)); }
         @JavascriptInterface public void openApp() { startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
@@ -191,7 +195,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (i.getBooleanExtra("close", false)) { js("window.onHeadClose()"); moveTaskToBack(true); }
-        else if (i.getBooleanExtra("head", false)) js("window.onHeadTap()");
+        else if (i.getBooleanExtra("head", false)) { fromHead = true; js("window.onHeadTap()"); }
     }
 
     // opening the app from its icon while the head is showing also returns to the chat
@@ -204,7 +208,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        if (HeadService.running) js("window.onHeadTap()");
+        // opened from the chat head: the page shows only the chat panel; opened from the app icon: the whole app
+        if (HeadService.running && !fromHead && !skipResume) js("window.onHeadFull()");
+        fromHead = false; skipResume = false;
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
