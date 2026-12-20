@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private MediaPlayer tone;
     private boolean pageOk, fromHead, skipResume;
     private Uri camUri;
+    private boolean resumed;
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
     private File override() { return new File(new File(getFilesDir(), "web"), "index.html"); }
     private void stopNative() { if (tone != null) { try { tone.release(); } catch (Exception ignored) {} tone = null; } }
@@ -129,6 +130,8 @@ public class MainActivity extends Activity {
                     js("window.onHeadFull()");
                     return;
                 }
+                // dropping the head on the X: lock the chat (and leave the app if it is on screen)
+                HeadService.closeCb = () -> { js("window.onHeadClose()"); if (resumed) moveTaskToBack(true); };
                 startForegroundService(new Intent(MainActivity.this, HeadService.class));
                 moveTaskToBack(true);
             });
@@ -216,11 +219,13 @@ public class MainActivity extends Activity {
 
     // opening the app from its icon while the head is showing also returns to the chat
     @Override protected void onPause() {
+        resumed = false;
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         // opened from the chat head: the page shows only the chat panel; opened from the app icon: the whole app
         if (HeadService.running && !fromHead && !skipResume) js("window.onHeadFull()");
         fromHead = false; skipResume = false;
@@ -256,6 +261,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        HeadService.closeCb = null;
         stopService(new Intent(this, HeadService.class));
         super.onDestroy();
     }
