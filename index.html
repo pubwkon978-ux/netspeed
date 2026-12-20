@@ -986,10 +986,29 @@ async function copyText(t){
     a.remove();
   }
 }
+/* save to the phone: the Android app writes it into Pictures / Movies / Download (folder "NetSpeed"); a browser just downloads it */
+async function saveBlob(blob, name){
+  name = name || 'file';
+  const A = window.AndroidApp;
+  if (A && A.beginSave && A.beginSave(name, blob.type || '')){
+    try {
+      const CH = 768 * 1024;
+      for (let i = 0; i < blob.size; i += CH){
+        const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob.slice(i, i + CH)); });
+        if (!A.saveChunk(b64)) throw new Error('write');
+      }
+      A.endSave(true);
+      toast('Saved to your phone');
+    } catch { A.endSave(false); toast('Could not save the file.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
 function saveFile(k, m){
   const f = files[k]; if (!f || !f.blob) return;
-  const a = document.createElement('a'); a.href = f.url || (f.url = URL.createObjectURL(f.blob)); a.download = m.fname || 'file';
-  document.body.appendChild(a); a.click(); a.remove();
+  saveBlob(f.blob, m.fname);
 }
 function deleteMsg(k){
   if (!chatId) return;
@@ -1188,6 +1207,7 @@ function fileBody(k, m){
       box.appendChild(v);
     } else box.appendChild(card());
     const sv = document.createElement('a'); sv.className = 'fbtn'; sv.textContent = 'Save'; sv.href = f.url; sv.download = m.fname || 'file';
+    sv.onclick = e => { if (window.AndroidApp && AndroidApp.beginSave){ e.preventDefault(); saveBlob(f.blob, m.fname); } };
     const els = [sv];
     if (kind === 'pdf'){ const op = document.createElement('a'); op.className = 'fbtn'; op.textContent = 'Open'; op.href = f.url; op.target = '_blank'; op.rel = 'noopener'; els.unshift(op); }
     box.appendChild(act(...els));
