@@ -1,6 +1,7 @@
 package com.netspeed.app;
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
@@ -15,6 +16,9 @@ import androidx.core.content.FileProvider;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import android.os.Build;
+import android.os.Environment;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.WindowManager;
@@ -32,7 +36,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> files;
     private MediaPlayer tone;
     private boolean pageOk, fromHead, skipResume;
-    private Uri camUri;
+    private Uri camUri, saveUri;
+    private OutputStream saveOut;
     private boolean resumed;
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
     private File override() { return new File(new File(getFilesDir(), "web"), "index.html"); }
@@ -195,6 +200,38 @@ public class MainActivity extends Activity {
                     }
                 }).start();
             });
+        }
+        // save a received photo / video / file into the phone's gallery or Downloads (Android 10 and newer)
+        @JavascriptInterface public synchronized boolean beginSave(String name, String mime) {
+            try {
+                if (Build.VERSION.SDK_INT < 29) return false;
+                String m = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
+                Uri coll; String dir;
+                if (m.startsWith("image/")) { coll = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; dir = Environment.DIRECTORY_PICTURES; }
+                else if (m.startsWith("video/")) { coll = MediaStore.Video.Media.EXTERNAL_CONTENT_URI; dir = Environment.DIRECTORY_MOVIES; }
+                else { coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI; dir = Environment.DIRECTORY_DOWNLOADS; }
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, m);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, dir + "/NetSpeed");
+                v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                saveUri = getContentResolver().insert(coll, v);
+                saveOut = saveUri == null ? null : getContentResolver().openOutputStream(saveUri);
+                return saveOut != null;
+            } catch (Exception e) { saveOut = null; return false; }
+        }
+        @JavascriptInterface public synchronized boolean saveChunk(String b64) {
+            try { saveOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public synchronized void endSave(boolean ok) {
+            try { if (saveOut != null) saveOut.close(); } catch (Exception ignored) {}
+            try {
+                if (saveUri != null) {
+                    if (ok) { ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); getContentResolver().update(saveUri, v, null, null); }
+                    else getContentResolver().delete(saveUri, null, null);
+                }
+            } catch (Exception ignored) {}
+            saveOut = null; saveUri = null;
         }
         @JavascriptInterface public boolean saveUpdate(String html) {
             try {
