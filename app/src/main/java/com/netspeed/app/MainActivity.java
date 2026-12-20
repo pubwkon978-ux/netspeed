@@ -14,7 +14,9 @@ import java.net.URL;
 import androidx.core.content.FileProvider;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.WindowManager;
 import android.provider.Settings;
 import android.webkit.*;
@@ -30,12 +32,15 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> files;
     private MediaPlayer tone;
     private boolean pageOk, fromHead, skipResume;
+    private Uri camUri;
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
     private File override() { return new File(new File(getFilesDir(), "web"), "index.html"); }
     private void stopNative() { if (tone != null) { try { tone.release(); } catch (Exception ignored) {} tone = null; } }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);   // no chat picture in the recent-apps list
+        try { File[] old = new File(getCacheDir(), "photos").listFiles(); if (old != null) for (File x : old) x.delete(); } catch (Exception ignored) {}
         try {   // a freshly installed APK always starts from its own built-in site files
             long lut = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
             SharedPreferences sp = getSharedPreferences("app", 0);
@@ -80,7 +85,16 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (files != null) files.onReceiveValue(null);
                 files = cb;
-                skipResume = true;   // coming back from the file picker must not close the chat panel
+                skipResume = true;   // coming back from the file picker or camera must not close the chat panel
+                if (p.isCaptureEnabled()) {   // the camera button: take a photo with the phone's camera app
+                    try {
+                        File d = new File(getCacheDir(), "photos"); d.mkdirs();
+                        camUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fp", new File(d, "photo_" + System.currentTimeMillis() + ".jpg"));
+                        startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camUri)
+                            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION), 4);
+                        return true;
+                    } catch (Exception ignored) {}   // no camera app: fall back to the normal picker
+                }
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 startActivityForResult(i, 2);
@@ -199,6 +213,18 @@ public class MainActivity extends Activity {
     }
 
     // opening the app from its icon while the head is showing also returns to the chat
+    // the recent-apps picture is taken as the app is left, so protect the window before that happens
+    @Override protected void onUserLeaveHint() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        super.onUserLeaveHint();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
     @Override protected void onPause() {
         // hide the chat from the recent-apps thumbnail while the app is in the background
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -221,6 +247,8 @@ public class MainActivity extends Activity {
             } catch (ApiException e) {
                 js("window.onGoogleError('Google sign-in failed, code " + e.getStatusCode() + "')");
             }
+        } else if (req == 4) {
+            if (files != null) { files.onReceiveValue(res == RESULT_OK && camUri != null ? new Uri[]{camUri} : null); files = null; }
         } else if (req == 2 && files != null) {
             Uri[] out = null;
             if (res == RESULT_OK && data != null) {
