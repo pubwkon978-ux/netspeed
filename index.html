@@ -590,6 +590,8 @@ function cacheMsg(cid, k, m){
   getChat(cid).then(c => { c[k] = { ...m }; dirty.add(cid); saveSoon(); });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushCache(); });
+/* blank the page the moment the app goes to the background, so the recent-apps picture shows nothing */
+document.addEventListener('visibilitychange', () => { document.documentElement.style.visibility = document.hidden ? 'hidden' : ''; });
 /* keep the latest messages of every chat saved, even chats that are not opened */
 function syncChat(cid){
   const q = query(ref(db, 'chats/' + cid), limitToLast(50));

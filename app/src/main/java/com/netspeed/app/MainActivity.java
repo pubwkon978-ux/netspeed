@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // always protected, so the recent-apps picture of the chat is blank (screenshots inside the app are blocked too)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);   // no chat picture in the recent-apps list
         try { File[] old = new File(getCacheDir(), "photos").listFiles(); if (old != null) for (File x : old) x.delete(); } catch (Exception ignored) {}
         try {   // a freshly installed APK always starts from its own built-in site files
@@ -213,27 +215,12 @@ public class MainActivity extends Activity {
     }
 
     // opening the app from its icon while the head is showing also returns to the chat
-    // the recent-apps picture is taken as the app is left, so protect the window before that happens
-    @Override protected void onUserLeaveHint() {
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        super.onUserLeaveHint();
-    }
-
-    @Override public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (focus) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    }
-
     @Override protected void onPause() {
-        // hide the chat from the recent-apps thumbnail while the app is in the background
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         // opened from the chat head: the page shows only the chat panel; opened from the app icon: the whole app
         if (HeadService.running && !fromHead && !skipResume) js("window.onHeadFull()");
         fromHead = false; skipResume = false;
