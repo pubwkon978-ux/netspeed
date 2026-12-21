@@ -309,9 +309,10 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
 #gal .galtop{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(135deg,#c2185b,#6a1b9a);color:#fff}
 #gal .galtop b{flex:1;font-size:17px}
 #gal .galtop button{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.2);color:#fff;font-weight:700;font-size:14px}
-#galGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;align-content:start}
-.gcell{position:relative;aspect-ratio:1;background:rgba(255,255,255,.06);overflow:hidden}
-.gcell img{width:100%;height:100%;object-fit:cover;display:block}
+#galGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;align-content:start;grid-auto-rows:max-content;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.gcell{position:relative;background:rgba(255,255,255,.06);overflow:hidden}
+.gcell::before{content:'';display:block;padding-top:100%}
+.gcell img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
 .gcell .dur{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700}
 .gcell .chk{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:900}
 .gcell.on .chk{background:#ff3d78;border-color:#ff3d78}
@@ -323,10 +324,12 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
 #stkPanel.open{display:flex}
 .stkTop{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:#fff}
 .stkTop button{font-size:26px;line-height:1;color:#fff;padding:0 6px}
-#stkGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 12px calc(12px + env(safe-area-inset-bottom));align-content:start}
-.stkc{position:relative;aspect-ratio:1;border-radius:14px;background:rgba(255,255,255,.07);display:grid;place-items:center;overflow:hidden}
-.stkc img{width:100%;height:100%;object-fit:contain}
-.stkc.add{border:2px dashed rgba(255,255,255,.4);background:none;color:#fff;font-size:34px}
+#stkGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 12px calc(12px + env(safe-area-inset-bottom));align-content:start;grid-auto-rows:max-content;min-height:0}
+.stkc{position:relative;display:block;border-radius:14px;background:rgba(255,255,255,.07);overflow:hidden}
+.stkc::before{content:'';display:block;padding-top:100%}
+.stkc img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain}
+.stkc.add{border:2px dashed rgba(255,255,255,.4);background:none;color:#fff;font-size:0}
+.stkc.add::after{content:'+';position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;font-size:34px}
 .stkc .rm{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#e11d48;color:#fff;font-weight:900;font-size:12px;display:none;place-items:center}
 #stkGrid.rmode .rm{display:grid}
 .stkhint{grid-column:1/-1;color:rgba(255,255,255,.6);font-size:13px;text-align:center;padding:6px 10px}
@@ -1267,7 +1270,7 @@ function galMore(){
   const grid = $('#galGrid');
   for (const it of items){
     const c = document.createElement('div'); c.className = 'gcell';
-    const im = new Image(); im.loading = 'lazy'; im.alt = ''; im.src = '/lm/thumb/' + gal.kind + '/' + it.id; c.appendChild(im);
+    const im = new Image(); im.loading = 'lazy'; im.decoding = 'async'; im.alt = ''; im.src = '/lm/thumb/' + gal.kind + '/' + it.id; c.appendChild(im);
     if (gal.kind === 'video'){ const d = document.createElement('span'); d.className = 'dur'; d.textContent = galDur(it.dur); c.appendChild(d); }
     const ck = document.createElement('span'); ck.className = 'chk'; c.appendChild(ck);
     c.onclick = () => {
@@ -1724,7 +1727,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.7';
+const SITE_VER = '1.8';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
