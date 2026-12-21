@@ -177,11 +177,11 @@ public class MainActivity extends Activity {
         if (code == 7) js("window.onMediaPerm && window.onMediaPerm(" + hasMedia() + ")");
     }
 
-    private boolean secureOn() { return getSharedPreferences("app", 0).getBoolean("secure", false); }
+    private boolean secureOn() { return true; }   // always secure: blank recent-apps picture, no screenshots or recording
     private void applySecure() {
         if (secureOn()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);   // recent-apps picture is always blank
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!secureOn());
     }
 
     private void js(String code) { web.evaluateJavascript(code, null); }
@@ -354,15 +354,7 @@ public class MainActivity extends Activity {
     }
 
     // opening the app from its icon while the head is showing also returns to the chat
-    // Android 12 and older: secure the window only while it is not in front, so recent apps stays blank
-    @Override public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (Build.VERSION.SDK_INT >= 33) return;
-        if (focus) applySecure(); else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    }
-
     @Override protected void onPause() {
-        if (Build.VERSION.SDK_INT < 33) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         resumed = false;
         super.onPause();
     }

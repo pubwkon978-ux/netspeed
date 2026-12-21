@@ -1727,20 +1727,10 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.8';
+const SITE_VER = '1.9';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
-/* Android app only: allow or block screenshots / screen recording (blocked also blanks the recent-apps picture) */
-if (window.AndroidApp && AndroidApp.getSecure){
-  $('#pfSecH').classList.remove('hidden'); $('#pfSec').classList.remove('hidden');
-  const row = $('#pfSec');
-  const paint = () => { const on = AndroidApp.getSecure(); row.replaceChildren(); [[false, 'Allowed'], [true, 'Blocked']].forEach(([v, t]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (on === v) b.classList.add('on');
-    b.onclick = () => { AndroidApp.setSecure(v); paint(); toast(v ? 'Screenshots are blocked' : 'Screenshots are allowed'); };
-    row.appendChild(b); }); };
-  paint();
-}
 function closeMore(){ $('#moreOv').classList.add('hidden'); }
 $('#moreBtn').onclick = () => {
   const menu = $('#moreMenu'); menu.replaceChildren();
