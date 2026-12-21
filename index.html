@@ -664,6 +664,7 @@ async function startApp(){
   }
   const myRef = ref(db, 'users/' + me.uid);
   update(myRef, { uid: me.uid, name: userName(), photo: me.photoURL || '', inChat: false });
+  myKeys().catch(() => {});
 
   $('#meAv').replaceChildren(avatar({ name: userName(), photo: me.photoURL }, 40));
   $('#meName').textContent = userName();
@@ -803,6 +804,7 @@ function loadMsgs(n, fromBottom){
   const put = s => { cacheMsg(cid, s.key, s.val()); msgs[s.key] ? updMsg(s.key, s.val()) : addMsg(s.key, s.val()); };
   unsubs.push(onChildAdded(q, put));
   unsubs.push(onChildChanged(q, put));
+  unsubs.push(onChildChanged(q, s => { const v = s.val(); if (v.cl && !v.deleted && v.from !== me.uid) initFile(s.key, v); }));
   unsubs.push(onValue(q, s => {
     if (!alive) return;
     const gap = box.scrollHeight - box.scrollTop;
@@ -1220,6 +1222,75 @@ function pickFiles(accept, multiple, camera){
     i.click();
   });
 }
+/* --- encrypted cloud copy (Cloudinary): AES-GCM with an ECDH key shared by the two people --- */
+const CLOUD_URL = 'https://api.cloudinary.com/v1_1/dnvx958gz/raw/upload', CLOUD_PRESET = 'netspeed', CLOUD_MAX = 9.5 * 1024 * 1024;
+const EC = { name: 'ECDH', namedCurve: 'P-256' };
+let keyP = null, keyUid = '';
+function myKeys(){
+  const uid = me.uid;
+  if (keyP && keyUid === uid) return keyP;
+  keyUid = uid;
+  keyP = (async () => {
+    let k = await idbGet('e2ekey:' + uid);
+    if (!k){
+      const pair = await crypto.subtle.generateKey(EC, false, ['deriveKey']);   // private key cannot be exported
+      const j = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      k = { priv: pair.privateKey, pub: { kty: j.kty, crv: j.crv, x: j.x, y: j.y } };
+      await idbPut('e2ekey:' + uid, k);
+    }
+    await update(ref(db, 'users/' + uid), { pub: k.pub });
+    return k;
+  })();
+  keyP.catch(() => { keyP = null; });
+  return keyP;
+}
+const pubOf = async uid => (await get(ref(db, 'users/' + uid + '/pub'))).val();
+async function sharedKey(otherPub){
+  const k = await myKeys(), pub = await crypto.subtle.importKey('jwk', otherPub, EC, false, []);
+  return crypto.subtle.deriveKey({ name: 'ECDH', public: pub }, k.priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const b64 = u => btoa(String.fromCharCode(...u)), unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function cloudSend(mref, to, file){
+  if (file.size > CLOUD_MAX || !crypto.subtle) return;   // big files stay phone to phone
+  try {
+    const theirs = await pubOf(to);
+    if (!theirs) return;                                  // they have not opened the new version yet
+    const key = await sharedKey(theirs), iv = crypto.getRandomValues(new Uint8Array(12));
+    const enc = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
+    const fd = new FormData(); fd.append('upload_preset', CLOUD_PRESET); fd.append('file', new Blob([enc]), 'f.bin');
+    const r = await fetch(CLOUD_URL, { method: 'POST', body: fd }), j = await r.json();
+    if (!r.ok || !j.secure_url) throw new Error((j.error && j.error.message) || 'upload');
+    if (!(await get(mref)).exists()) return;
+    await update(mref, { cl: { u: j.secure_url, iv: b64(iv), s: (await myKeys()).pub } });
+  } catch (e) { toast('Cloud upload failed: ' + e.message); }
+}
+async function cloudGet(k, m){
+  const f = files[k];
+  Object.assign(f, { name: m.fname, size: m.fsize, mime: m.fmime, state: 'recv', prog: 0, err: '' });
+  paintFile(k);
+  try {
+    const key = await sharedKey(m.cl.s), r = await fetch(m.cl.u);
+    if (!r.ok) throw new Error('download');
+    const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.cl.iv) }, key, await r.arrayBuffer());
+    const blob = new Blob([buf], { type: m.fmime || 'application/octet-stream' });
+    Object.assign(f, { blob, state: 'done' });
+    await idbPut(k, { blob, name: m.fname, size: m.fsize, mime: m.fmime });
+  } catch { Object.assign(f, { state: 'fail', err: 'Could not open the cloud copy.', noCloud: true }); }
+  paintFile(k);
+}
+async function showCode(){
+  if (!peer) return;
+  const theirs = await pubOf(peer.uid), mine = (await myKeys()).pub;
+  if (!theirs) return toast('They need to open the new version first.');
+  const txt = [mine, theirs].map(p => p.x + p.y).sort().join('');
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)));
+  const code = Array.from({ length: 8 }, (_, i) => String((h[i * 2] << 8 | h[i * 2 + 1]) % 100000).padStart(5, '0'));
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;text-align:center;padding:24px;background:rgba(26,4,44,.97);color:#fff';
+  d.innerHTML = '<b>Security code</b><p style="font:700 22px/1.8 monospace">' + code.slice(0, 4).join(' ') + '<br>' + code.slice(4).join(' ') + '</p><small>Both phones should show the same numbers.<br>Tap to close.</small>';
+  d.onclick = () => d.remove();
+  document.body.appendChild(d);
+}
 async function sendMany(list){ for (const f of list) await sendFile(f); }
 const plus = $('#plusMenu');
 const closePlus = () => plus.classList.add('hidden');
@@ -1384,6 +1455,7 @@ async function sendFile(file, opts = {}){
   files[k] = { blob: file, name: file.name, size: file.size, mime, state: 'done' };
   await idbPut(k, { blob: file, name: file.name, size: file.size, mime });
   set(mref, { from: me.uid, text, kind: 'file', fname: file.name, fsize: file.size, fmime: mime, ts: serverTimestamp(), status: 'sent', ...(opts.sticker ? { sticker: opts.sticker } : {}), ...(replyTo ? { reply: replyTo } : {}) });
+  cloudSend(mref, to, file);
   clearReply();
   addContact(to);
   update(ref(db, 'chatMeta/' + cid), { lastText: text.slice(0, 80), lastFrom: me.uid, ts: serverTimestamp(), lastStatus: 'sent' });
@@ -1464,6 +1536,7 @@ async function initFile(k, m){
   const rec = await idbGet(k);
   if (rec && rec.blob){ files[k] = { ...rec, state: 'done' }; paintFile(k); return; }
   if (m.from === me.uid) return;
+  if (m.cl && !locked && ['image', 'audio'].includes(fileKind(m.fmime, m.fname))) return requestFile(k, m);
   const fresh = Date.now() - (m.ts || 0) < 10 * 60 * 1000;
   if ((fresh || m.sticker) && !locked && fileKind(m.fmime, m.fname) === 'image' && (m.fsize || 0) <= AUTO_IMG) requestFile(k, m);
 }
@@ -1472,6 +1545,8 @@ async function initFile(k, m){
 function requestFile(k, m){
   const f = files[k] || (files[k] = {});
   if (f.blob || f.state === 'wait' || f.state === 'recv') return;
+  m = msgs[k] || m;
+  if (m.cl && !f.noCloud) return cloudGet(k, m);
   if (!window.RTCPeerConnection){ toast('Your browser cannot receive files directly.'); return; }
   Object.assign(f, { name: m.fname, size: m.fsize, mime: m.fmime, state: 'wait', prog: 0, err: '' });
   paintFile(k);
@@ -1727,7 +1802,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '1.9';
+const SITE_VER = '2.0';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
@@ -1741,6 +1816,7 @@ $('#moreBtn').onclick = () => {
   item('Audio call', () => $('#callA').click());
   item('Video call', () => $('#callV').click());
   item('Lock', lockChat);
+  if (peer) item('Security code', showCode);
   item('Settings', openProf);
   const v = document.createElement('div'); v.className = 'ver';
   v.textContent = verText();
