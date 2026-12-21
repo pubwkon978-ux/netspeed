@@ -399,6 +399,7 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
   <h4>Message tone</h4><div class="pf-row" id="pfTones"></div>
   <h4>Vibration</h4><div class="pf-row" id="pfVibs"></div>
   <h4>All chats</h4><div class="pf-row" id="pfAll"></div>
+  <h4 id="pfSecH" class="hidden">Screenshots</h4><div class="pf-row hidden" id="pfSec"></div>
   <p id="pfVer" style="margin-top:22px;font-size:12px;opacity:.5">Version 1.7</p>
 </div></div>
 
@@ -639,7 +640,7 @@ function cacheMsg(cid, k, m){
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushCache(); });
 /* blank the page the moment the app goes to the background, so the recent-apps picture shows nothing */
-document.addEventListener('visibilitychange', () => { document.documentElement.style.visibility = document.hidden ? 'hidden' : ''; });
+document.addEventListener('visibilitychange', () => { document.documentElement.style.visibility = document.hidden && (!(window.AndroidApp && AndroidApp.getSecure) || AndroidApp.getSecure()) ? 'hidden' : ''; });
 /* keep the latest messages of every chat saved, even chats that are not opened */
 function syncChat(cid){
   const q = query(ref(db, 'chats/' + cid), limitToLast(50));
@@ -1727,6 +1728,16 @@ const SITE_VER = '1.7';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
+/* Android app only: allow or block screenshots / screen recording (blocked also blanks the recent-apps picture) */
+if (window.AndroidApp && AndroidApp.getSecure){
+  $('#pfSecH').classList.remove('hidden'); $('#pfSec').classList.remove('hidden');
+  const row = $('#pfSec');
+  const paint = () => { const on = AndroidApp.getSecure(); row.replaceChildren(); [[false, 'Allowed'], [true, 'Blocked']].forEach(([v, t]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (on === v) b.classList.add('on');
+    b.onclick = () => { AndroidApp.setSecure(v); paint(); toast(v ? 'Screenshots are blocked' : 'Screenshots are allowed'); };
+    row.appendChild(b); }); };
+  paint();
+}
 function closeMore(){ $('#moreOv').classList.add('hidden'); }
 $('#moreBtn').onclick = () => {
   const menu = $('#moreMenu'); menu.replaceChildren();

@@ -57,9 +57,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // always protected, so the recent-apps picture of the chat is blank (screenshots inside the app are blocked too)
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);   // no chat picture in the recent-apps list
+        applySecure();   // Profile > Screenshots decides: blocked = no screenshots and a blank recent-apps picture
         try { File[] old = new File(getCacheDir(), "photos").listFiles(); if (old != null) for (File x : old) x.delete(); } catch (Exception ignored) {}
         try {   // a freshly installed APK always starts from its own built-in site files
             long lut = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
@@ -179,6 +177,13 @@ public class MainActivity extends Activity {
         if (code == 7) js("window.onMediaPerm && window.onMediaPerm(" + hasMedia() + ")");
     }
 
+    private boolean secureOn() { return getSharedPreferences("app", 0).getBoolean("secure", false); }
+    private void applySecure() {
+        if (secureOn()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!secureOn());
+    }
+
     private void js(String code) { web.evaluateJavascript(code, null); }
 
     private GoogleSignInClient google() {
@@ -267,6 +272,11 @@ public class MainActivity extends Activity {
             });
         }
         // save a received photo / video / file into the phone's gallery or Downloads (Android 10 and newer)
+        @JavascriptInterface public boolean getSecure() { return secureOn(); }
+        @JavascriptInterface public void setSecure(boolean on) {
+            getSharedPreferences("app", 0).edit().putBoolean("secure", on).apply();
+            runOnUiThread(() -> applySecure());
+        }
         @JavascriptInterface public boolean mediaPerm() { return hasMedia(); }
         @JavascriptInterface public void askMediaPerm() { runOnUiThread(() -> { skipResume = true; requestPermissions(mediaPerms(), 7); }); }
         @JavascriptInterface public String listMedia(String kind, int offset, int limit) {   // newest first
