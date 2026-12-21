@@ -1257,7 +1257,7 @@ async function cloudSend(mref, to, file){
     if (!theirs) return;                                  // they have not opened the new version yet
     const key = await sharedKey(theirs), iv = crypto.getRandomValues(new Uint8Array(12));
     const enc = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
-    const fd = new FormData(); fd.append('upload_preset', CLOUD_PRESET); fd.append('file', new Blob([enc]), 'f.bin');
+    const fd = new FormData(); fd.append('upload_preset', CLOUD_PRESET); fd.append('file', new Blob([enc]), 'f');
     const r = await fetch(CLOUD_URL, { method: 'POST', body: fd }), j = await r.json();
     if (!r.ok || !j.secure_url) throw new Error((j.error && j.error.message) || 'upload');
     if (!(await get(mref)).exists()) return;
@@ -1802,7 +1802,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '2.0';
+const SITE_VER = '2.1';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
