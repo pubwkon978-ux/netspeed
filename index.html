@@ -298,6 +298,42 @@ html.panel #app{position:absolute;inset:0;height:100%}
 html.panel .side{display:none!important}
 html.panel .chat{position:absolute!important;inset:0!important;transform:none!important}
 html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
+
+/* ===== + menu, gallery, stickers ===== */
+.composer{position:relative}
+#plusMenu{position:absolute;left:10px;bottom:calc(100% + 6px);z-index:30;display:grid;grid-template-columns:repeat(3,86px);gap:8px;padding:12px;border-radius:20px;background:rgba(46,10,74,.98);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 40px rgba(0,0,0,.55)}
+#plusMenu button{height:82px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700}
+#plusMenu button i{font-style:normal;font-size:26px;line-height:1}
+#plusMenu button:active{background:rgba(255,255,255,.2)}
+#gal{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--plum,#2a0a45)}
+#gal .galtop{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(135deg,#c2185b,#6a1b9a);color:#fff}
+#gal .galtop b{flex:1;font-size:17px}
+#gal .galtop button{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.2);color:#fff;font-weight:700;font-size:14px}
+#galGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;align-content:start}
+.gcell{position:relative;aspect-ratio:1;background:rgba(255,255,255,.06);overflow:hidden}
+.gcell img{width:100%;height:100%;object-fit:cover;display:block}
+.gcell .dur{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700}
+.gcell .chk{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:900}
+.gcell.on .chk{background:#ff3d78;border-color:#ff3d78}
+.gcell.on img{opacity:.7}
+#galMsg{padding:40px 24px;text-align:center;color:rgba(255,255,255,.75)}
+#galBar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(26,4,44,.97);color:#fff}
+#galBar button{padding:10px 22px;border-radius:999px;background:linear-gradient(135deg,#ff3d78,#e0185f);color:#fff;font-weight:800}
+#stkPanel{display:none;flex:none;flex-direction:column;height:clamp(250px,40vh,340px);background:rgba(26,4,44,.98);border-top:1px solid rgba(255,255,255,.12)}
+#stkPanel.open{display:flex}
+.stkTop{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:#fff}
+.stkTop button{font-size:26px;line-height:1;color:#fff;padding:0 6px}
+#stkGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 12px calc(12px + env(safe-area-inset-bottom));align-content:start}
+.stkc{position:relative;aspect-ratio:1;border-radius:14px;background:rgba(255,255,255,.07);display:grid;place-items:center;overflow:hidden}
+.stkc img{width:100%;height:100%;object-fit:contain}
+.stkc.add{border:2px dashed rgba(255,255,255,.4);background:none;color:#fff;font-size:34px}
+.stkc .rm{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#e11d48;color:#fff;font-weight:900;font-size:12px;display:none;place-items:center}
+#stkGrid.rmode .rm{display:grid}
+.stkhint{grid-column:1/-1;color:rgba(255,255,255,.6);font-size:13px;text-align:center;padding:6px 10px}
+.bub.stkbub{background:none!important;box-shadow:none!important;padding:2px}
+.stkbub .fbox{min-width:0}
+.stkbub .fmedia{max-width:150px;max-height:150px;background:none;object-fit:contain;border-radius:0}
+.stkbub .meta{color:rgba(255,255,255,.7)!important}
 </style>
 </head>
 <body>
@@ -445,17 +481,29 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
       <div id="editbar" class="hidden"><div class="rpbody"><b>Edit message</b><span id="edText"></span></div><button id="edX" aria-label="Cancel edit">&times;</button></div>
       <div id="replybar" class="hidden"><div class="rpbody"><b id="rpName"></b><span id="rpText"></span></div><button id="rpX" aria-label="Cancel reply">&times;</button></div>
       <div class="composer">
-        <button class="attachbtn" id="attach" aria-label="Send file" title="Send photo, video or file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-        <button class="attachbtn" id="camBtn" type="button" aria-label="Take a photo" title="Take a photo and send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
-        <input type="file" id="fileIn" multiple hidden>
-        <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+        <button class="attachbtn" id="attach" type="button" aria-label="Attach" title="Photos, videos, files, stickers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div id="plusMenu" class="hidden">
+          <button type="button" data-act="camera"><i>📷</i>Camera</button>
+          <button type="button" data-act="images"><i>🖼️</i>Images</button>
+          <button type="button" data-act="audio"><i>🎵</i>Audio</button>
+          <button type="button" data-act="video"><i>🎬</i>Video</button>
+          <button type="button" data-act="docs"><i>📄</i>Documents</button>
+          <button type="button" data-act="stickers"><i>😊</i>Stickers</button>
+        </div>
         <textarea id="inp" rows="1" placeholder="Type a message" aria-label="Message"></textarea>
         <button class="sendbtn" id="send" aria-label="Send">
           <svg viewBox="0 0 24 24" fill="#fff"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.400 1.200L4.500 11l9 1-9 1-2.500 6.200a1 1 0 0 0 1.400 1.200z"/></svg>
         </button>
       </div>
+      <div id="stkPanel"><div class="stkTop"><b>Stickers</b><button id="stkX" type="button" aria-label="Close">&times;</button></div><div id="stkGrid"></div></div>
     </div>
   </main>
+  <div id="gal" class="hidden">
+    <div class="galtop"><button id="galX" type="button" aria-label="Close">&times;</button><b id="galTitle">Images</b><button id="galFiles" type="button">Files</button></div>
+    <div id="galMsg" class="hidden"></div>
+    <div id="galGrid"></div>
+    <div id="galBar" class="hidden"><span id="galCount"></span><button id="galSend" type="button">Send</button></div>
+  </div>
 </div>
 
 </div>
@@ -767,7 +815,7 @@ function loadMsgs(n, fromBottom){
 }, true));
 
 function openChat(u){
-  clearReply(); clearSel(); cancelEdit();
+  clearReply(); clearSel(); cancelEdit(); closeStk(); closePlus(); closeGallery();
   peer = u; chatId = chatIdOf(me.uid, u.uid);
   watchUser(u.uid);
   $('#noChat').classList.add('hidden'); $('#chatPane').classList.remove('hidden');
@@ -930,7 +978,7 @@ function buildBub(k, m, mine){
   if (mine) meta_.appendChild(tickEl(m.status));
   if (m.deleted){ bub.classList.add('del'); bub.append(document.createTextNode('\uD83D\uDEAB This message was deleted'), meta_); return bub; }
   if (m.reply) bub.appendChild(quoteEl(m.reply));
-  if (m.kind === 'file'){ bub.classList.add('filebub'); bub.append(fileBody(k, m), meta_); }
+  if (m.kind === 'file'){ bub.classList.add('filebub'); if (m.sticker) bub.classList.add('stkbub'); bub.append(fileBody(k, m), meta_); }
   else bub.append(document.createTextNode(m.text), meta_);
   return bub;
 }
@@ -967,7 +1015,7 @@ function setReact(k, emoji){
 
 /* reply */
 function startReply(k, m){
-  const snippet = (m.kind === 'file' ? '\uD83D\uDCCE ' + (m.fname || 'File') : (m.text || '')).slice(0, 120);
+  const snippet = (m.kind === 'file' ? (m.sticker ? '\uD83D\uDE42 Sticker' : '\uD83D\uDCCE ' + (m.fname || 'File')) : (m.text || '')).slice(0, 120);
   replyTo = { k, from: m.from, text: snippet };
   $('#rpName').textContent = m.from === me.uid ? 'You' : ((users[m.from] && users[m.from].name) || 'Friend');
   $('#rpText').textContent = snippet;
@@ -1089,6 +1137,11 @@ function openPop(row, bub){
     b.onclick = () => { closePop(); fn(); }; menu.appendChild(b);
   };
   item('\u2705  Mark', () => { selMode = true; toggleSel(k); });
+  if (m.kind === 'file' && m.sticker && files[k] && files[k].blob) item('\u2795  Add to my stickers', async () => {
+    const ok = await stPut(files[k].blob, m.sticker);
+    toast(ok ? 'Added to your stickers' : 'Already in your stickers');
+    if ($('#stkPanel').classList.contains('open')) stkRender();
+  });
   if (m.kind === 'file'){ if (files[k] && files[k].blob) item('\uD83D\uDCBE  Save', () => saveFile(k, m)); }
   else item('\uD83D\uDCCB  Copy', () => copyText(m.text));
   if (mine && m.kind !== 'file' && m.status !== 'seen') item('\u270F\uFE0F  Edit', () => startEdit(k));
@@ -1149,32 +1202,184 @@ const fileKind = (mime, name) => /^image\//.test(mime) ? 'image' : /^video\//.te
 const kindIcon = k => k === 'image' ? '\uD83D\uDDBC' : k === 'video' ? '\uD83C\uDFA5' : k === 'pdf' ? '\uD83D\uDCC4' : '\uD83D\uDCCE';
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 
-/* --- picking files --- */
-$('#attach').onclick = () => { if (!peer) return; picking = true; $('#fileIn').value = ''; $('#fileIn').click(); };
+/* --- picking files: the + menu --- */
 window.addEventListener('focus', () => setTimeout(() => { picking = false; }, 1500));
-$('#fileIn').addEventListener('cancel', () => { picking = false; });
-$('#camBtn').onclick = () => { if (!peer) return; picking = true; $('#camIn').value = ''; $('#camIn').click(); };
-$('#camIn').addEventListener('cancel', () => { picking = false; });
-$('#camIn').addEventListener('change', async e => {
-  const list = [...e.target.files]; setTimeout(() => { picking = false; }, 1500);
-  for (const f of list) await sendFile(f);
-});
-$('#fileIn').addEventListener('change', async e => {
-  const list = [...e.target.files]; setTimeout(() => { picking = false; }, 1500);
-  for (const f of list) await sendFile(f);
+function pickFiles(accept, multiple, camera){
+  return new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = !!multiple;
+    if (camera) i.setAttribute('capture', 'environment');
+    i.style.display = 'none'; document.body.appendChild(i);
+    const done = list => { picking = false; i.remove(); res(list); };
+    picking = true;
+    i.addEventListener('change', () => { const l = [...i.files]; setTimeout(() => { picking = false; }, 1500); i.remove(); res(l); });
+    i.addEventListener('cancel', () => done([]));
+    i.click();
+  });
+}
+async function sendMany(list){ for (const f of list) await sendFile(f); }
+const plus = $('#plusMenu');
+const closePlus = () => plus.classList.add('hidden');
+$('#attach').onclick = e => { if (!peer) return; e.stopPropagation(); closeStk(); plus.classList.toggle('hidden'); };
+document.addEventListener('click', e => { if (!plus.classList.contains('hidden') && !plus.contains(e.target)) closePlus(); });
+plus.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-act]'); if (!b || !peer) return;
+  closePlus();
+  const act = b.dataset.act;
+  if (act === 'camera') sendMany(await pickFiles('image/*', false, true));
+  else if (act === 'images') openGallery('image');
+  else if (act === 'video') openGallery('video');
+  else if (act === 'audio') sendMany(await pickFiles('audio/*', true));
+  else if (act === 'docs') sendMany(await pickFiles('application/*,text/*', true));
+  else if (act === 'stickers') openStk();
 });
 
-async function sendFile(file){
+/* --- the app's own gallery: newest photos / videos first (Android app only) --- */
+const gal = { kind: 'image', off: 0, done: false, sel: new Map(), cb: null };
+const hasGallery = () => !!(window.AndroidApp && AndroidApp.listMedia);
+const galDur = ms => { const t = Math.round((ms || 0) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+async function galleryFallback(kind, cb){
+  const list = await pickFiles(kind === 'video' ? 'video/*' : 'image/*', true);
+  if (!list.length) return;
+  if (cb) cb(list); else await sendMany(list);
+}
+async function openGallery(kind, cb){
+  if (!peer) return;
+  if (!hasGallery()) return galleryFallback(kind, cb);
+  if (!AndroidApp.mediaPerm()){
+    window.onMediaPerm = ok => { if (ok) openGallery(kind, cb); else galleryFallback(kind, cb); };   // no permission: use the phone's own picker
+    AndroidApp.askMediaPerm();
+    return;
+  }
+  gal.kind = kind; gal.cb = cb || null; gal.off = 0; gal.done = false; gal.sel.clear();
+  $('#galTitle').textContent = cb ? 'Choose images' : (kind === 'video' ? 'Videos' : 'Images');
+  $('#galGrid').replaceChildren(); $('#galMsg').classList.add('hidden'); $('#galBar').classList.add('hidden');
+  $('#gal').classList.remove('hidden');
+  galMore();
+  $('#galGrid').scrollTop = 0;
+}
+function closeGallery(){ $('#gal').classList.add('hidden'); $('#galGrid').replaceChildren(); gal.sel.clear(); }
+function galMore(){
+  if (gal.done) return;
+  let items = [];
+  try { items = JSON.parse(AndroidApp.listMedia(gal.kind, gal.off, 60) || '[]'); } catch {}
+  gal.off += items.length; if (items.length < 60) gal.done = true;
+  const grid = $('#galGrid');
+  for (const it of items){
+    const c = document.createElement('div'); c.className = 'gcell';
+    const im = new Image(); im.loading = 'lazy'; im.alt = ''; im.src = '/lm/thumb/' + gal.kind + '/' + it.id; c.appendChild(im);
+    if (gal.kind === 'video'){ const d = document.createElement('span'); d.className = 'dur'; d.textContent = galDur(it.dur); c.appendChild(d); }
+    const ck = document.createElement('span'); ck.className = 'chk'; c.appendChild(ck);
+    c.onclick = () => {
+      if (gal.sel.has(it.id)){ gal.sel.delete(it.id); c.classList.remove('on'); ck.textContent = ''; }
+      else { gal.sel.set(it.id, it); c.classList.add('on'); ck.textContent = '\u2713'; }
+      galBar();
+    };
+    grid.appendChild(c);
+  }
+  if (!gal.off){ const m = $('#galMsg'); m.textContent = gal.kind === 'video' ? 'No videos found on this phone.' : 'No photos found on this phone.'; m.classList.remove('hidden'); }
+}
+function galBar(){
+  const n = gal.sel.size;
+  $('#galBar').classList.toggle('hidden', !n);
+  $('#galCount').textContent = n + ' selected';
+  $('#galSend').textContent = gal.cb ? 'Add' : 'Send';
+}
+$('#galGrid').addEventListener('scroll', () => { const g = $('#galGrid'); if (g.scrollTop + g.clientHeight > g.scrollHeight - 700) galMore(); });
+$('#galX').onclick = closeGallery;
+$('#galFiles').onclick = async () => { const kind = gal.kind, cb = gal.cb; closeGallery(); await galleryFallback(kind, cb); };
+$('#galSend').onclick = async () => {
+  const items = [...gal.sel.values()], kind = gal.kind, cb = gal.cb;
+  if (!items.length) return;
+  closeGallery();
+  const got = [];
+  for (const it of items){
+    try {
+      const r = await fetch('/lm/file/' + kind + '/' + it.id), b = await r.blob();
+      const f = new File([b], it.name || (kind + '_' + it.id), { type: it.mime || b.type });
+      if (cb) got.push(f); else await sendFile(f);
+    } catch { toast('Could not read ' + (it.name || 'a file') + '.'); }
+  }
+  if (cb && got.length) cb(got);
+};
+
+/* --- stickers: your own sticker store, sent as small pictures --- */
+const stP = new Promise(res => {
+  try { const r = indexedDB.open('mychat-stickers', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }
+  catch { res(null); }
+});
+async function stLoad(){ const d = await stP; if (!d) return []; return new Promise(res => { try { const q = d.transaction('s').objectStore('s').get(me.uid); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); } catch { res([]); } }); }
+async function stSave(){ const d = await stP; if (!d) return; return new Promise(res => { try { const t = d.transaction('s', 'readwrite'); t.objectStore('s').put(stickers, me.uid); t.oncomplete = t.onerror = t.onabort = () => res(); } catch { res(); } }); }
+let stickers = [], stReady = false, stUrls = [];
+async function stEnsure(){ if (!stReady){ stickers = await stLoad(); stReady = true; } }
+async function stPut(blob, id){
+  await stEnsure();
+  if (stickers.some(x => x.id === id)) return false;
+  stickers.unshift({ id, blob, ts: Date.now() });
+  await stSave();
+  return true;
+}
+async function stNormalize(file){
+  const bmp = await createImageBitmap(file);
+  const sc = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  const web = await new Promise(r => c.toBlob(r, 'image/webp', 0.9));
+  return web && web.type === 'image/webp' ? web : await new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function stAddFiles(list){
+  let n = 0;
+  for (const f of list){
+    try { const b = await stNormalize(f); if (b && await stPut(b, 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) n++; } catch {}
+  }
+  stkRender();
+  toast(n ? n + (n > 1 ? ' stickers added' : ' sticker added') : 'Could not add that picture.');
+}
+async function stRemove(id){ stickers = stickers.filter(x => x.id !== id); await stSave(); stkRender(); }
+function stkRender(){
+  const g = $('#stkGrid'); stUrls.forEach(u => URL.revokeObjectURL(u)); stUrls = [];
+  g.replaceChildren(); g.classList.remove('rmode');
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'stkc add'; add.textContent = '+'; add.setAttribute('aria-label', 'Add stickers');
+  add.onclick = () => openGallery('image', list => stAddFiles(list));
+  g.appendChild(add);
+  for (const s of stickers){
+    const c = document.createElement('div'); c.className = 'stkc';
+    const im = new Image(); im.alt = 'sticker'; const u = URL.createObjectURL(s.blob); stUrls.push(u); im.src = u; c.appendChild(im);
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = '\u2715';
+    rm.onclick = e => { e.stopPropagation(); stRemove(s.id); };
+    c.appendChild(rm);
+    c.onclick = () => { if (g.classList.contains('rmode')){ g.classList.remove('rmode'); return; } sendSticker(s); };
+    c.addEventListener('contextmenu', e => { e.preventDefault(); g.classList.add('rmode'); });
+    g.appendChild(c);
+  }
+  if (!stickers.length){ const h = document.createElement('div'); h.className = 'stkhint'; h.textContent = 'Tap + to add stickers from your gallery. Press and hold a sticker to remove it.'; g.appendChild(h); }
+}
+async function openStk(){
+  if (!peer) return;
+  closePlus(); inp.blur();
+  await stEnsure(); stkRender();
+  $('#stkPanel').classList.add('open');
+  setTimeout(toBottom, 60);
+}
+function closeStk(){ $('#stkPanel').classList.remove('open'); }
+$('#stkX').onclick = closeStk;
+inp.addEventListener('focus', closeStk);
+async function sendSticker(s){
+  if (!peer) return;
+  const ext = /png/.test(s.blob.type) ? 'png' : 'webp';
+  await sendFile(new File([s.blob], 'sticker.' + ext, { type: s.blob.type || 'image/webp' }), { sticker: s.id });
+}
+
+async function sendFile(file, opts = {}){
   if (!peer) return;
   if (!file.size) return toast('That file is empty.');
   if (file.size > MAX_FILE) return toast('File is too big (max ' + fmtSize(MAX_FILE) + ').');
   const cid = chatId, to = peer.uid;
   const mref = push(ref(db, 'chats/' + cid)), k = mref.key;
   const mime = file.type || 'application/octet-stream';
-  const text = kindIcon(fileKind(mime, file.name)) + ' ' + file.name;
+  const text = opts.sticker ? '\uD83D\uDE42 Sticker' : kindIcon(fileKind(mime, file.name)) + ' ' + file.name;
   files[k] = { blob: file, name: file.name, size: file.size, mime, state: 'done' };
   await idbPut(k, { blob: file, name: file.name, size: file.size, mime });
-  set(mref, { from: me.uid, text, kind: 'file', fname: file.name, fsize: file.size, fmime: mime, ts: serverTimestamp(), status: 'sent', ...(replyTo ? { reply: replyTo } : {}) });
+  set(mref, { from: me.uid, text, kind: 'file', fname: file.name, fsize: file.size, fmime: mime, ts: serverTimestamp(), status: 'sent', ...(opts.sticker ? { sticker: opts.sticker } : {}), ...(replyTo ? { reply: replyTo } : {}) });
   clearReply();
   addContact(to);
   update(ref(db, 'chatMeta/' + cid), { lastText: text.slice(0, 80), lastFrom: me.uid, ts: serverTimestamp(), lastStatus: 'sent' });
@@ -1201,6 +1406,7 @@ function fileBody(k, m){
     if (kind === 'image'){
       const im = new Image(); im.className = 'fmedia'; im.src = f.url; im.alt = m.fname || '';
       im.onclick = () => { $('#viewerImg').src = f.url; $('#viewer').classList.remove('hidden'); };
+      if (m.sticker){ box.appendChild(im); return box; }
       box.appendChild(im);
     } else if (kind === 'video'){
       const v = document.createElement('video'); v.className = 'fmedia'; v.src = f.url; v.controls = true; v.playsInline = true; v.preload = 'metadata';
@@ -1255,7 +1461,7 @@ async function initFile(k, m){
   if (rec && rec.blob){ files[k] = { ...rec, state: 'done' }; paintFile(k); return; }
   if (m.from === me.uid) return;
   const fresh = Date.now() - (m.ts || 0) < 10 * 60 * 1000;
-  if (fresh && !locked && fileKind(m.fmime, m.fname) === 'image' && (m.fsize || 0) <= AUTO_IMG) requestFile(k, m);
+  if ((fresh || m.sticker) && !locked && fileKind(m.fmime, m.fname) === 'image' && (m.fsize || 0) <= AUTO_IMG) requestFile(k, m);
 }
 
 /* --- receiver: pull the file from the sender's phone --- */
@@ -1551,6 +1757,9 @@ window.onBack = () => {
   else if (open('#viewer')) $('#viewerX').click();
   else if (open('#mpop')) closePop();
   else if (open('#pwModal')) closePw();
+  else if (open('#gal')) closeGallery();
+  else if (open('#plusMenu')) closePlus();
+  else if ($('#stkPanel').classList.contains('open')) closeStk();
   else if (panel) closePanel();
   else if (open('#callUI')) return false;
   else if (locked) return false;

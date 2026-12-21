@@ -1,7 +1,19 @@
 package com.netspeed.app;
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.util.Size;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
@@ -80,7 +92,9 @@ public class MainActivity extends Activity {
                 }, 20000);
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return loader.shouldInterceptRequest(r.getUrl());
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/lm/")) return media(u);   // gallery thumbnails and files
+                return loader.shouldInterceptRequest(u);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (HOST.equals(r.getUrl().getHost())) return false;
@@ -103,8 +117,12 @@ public class MainActivity extends Activity {
                         return true;
                     } catch (Exception ignored) {}   // no camera app: fall back to the normal picker
                 }
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                java.util.ArrayList<String> types = new java.util.ArrayList<>();   // audio / documents / images ...
+                if (p.getAcceptTypes() != null) for (String a : p.getAcceptTypes()) for (String x : a.split(",")) { x = x.trim(); if (x.contains("/")) types.add(x); }
+                if (types.size() == 1) i.setType(types.get(0));
+                else { i.setType("*/*"); if (!types.isEmpty()) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0])); }
                 startActivityForResult(i, 2);
                 return true;
             }
@@ -112,6 +130,53 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 3);
         web.loadUrl("https://" + HOST + "/assets/index.html");
+    }
+
+    // ---- the app's own gallery: permission, list and files ----
+    private String[] mediaPerms() {
+        return Build.VERSION.SDK_INT >= 33
+            ? new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO}
+            : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+    }
+    private boolean hasMedia() {
+        for (String s : mediaPerms()) if (checkSelfPermission(s) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        return true;
+    }
+    private WebResourceResponse mediaErr(int code) {
+        return new WebResourceResponse("text/plain", "utf-8", code, code == 403 ? "Forbidden" : "Not Found", new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+    }
+    private WebResourceResponse mediaOk(String mime, InputStream in) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "max-age=3600");
+        return new WebResourceResponse(mime, null, 200, "OK", h, in);
+    }
+    private WebResourceResponse media(Uri u) {   // /lm/thumb/<image|video>/<id>  and  /lm/file/<image|video>/<id>
+        try {
+            if (!hasMedia()) return mediaErr(403);
+            String[] p = u.getPath().split("/");
+            boolean video = "video".equals(p[3]);
+            long id = Long.parseLong(p[4]);
+            Uri base = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            Uri item = ContentUris.withAppendedId(base, id);
+            if ("thumb".equals(p[2])) {
+                Bitmap b;
+                if (Build.VERSION.SDK_INT >= 29) b = getContentResolver().loadThumbnail(item, new Size(240, 240), null);
+                else if (video) b = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), id, MediaStore.Video.Thumbnails.MINI_KIND, null);
+                else b = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+                if (b == null) return mediaErr(404);
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                b.compress(Bitmap.CompressFormat.JPEG, 78, o);
+                return mediaOk("image/jpeg", new ByteArrayInputStream(o.toByteArray()));
+            }
+            String mime = getContentResolver().getType(item);
+            if (mime == null) mime = video ? "video/mp4" : "image/jpeg";
+            return mediaOk(mime, getContentResolver().openInputStream(item));
+        } catch (Exception e) { return mediaErr(404); }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 7) js("window.onMediaPerm && window.onMediaPerm(" + hasMedia() + ")");
     }
 
     private void js(String code) { web.evaluateJavascript(code, null); }
@@ -202,6 +267,30 @@ public class MainActivity extends Activity {
             });
         }
         // save a received photo / video / file into the phone's gallery or Downloads (Android 10 and newer)
+        @JavascriptInterface public boolean mediaPerm() { return hasMedia(); }
+        @JavascriptInterface public void askMediaPerm() { runOnUiThread(() -> { skipResume = true; requestPermissions(mediaPerms(), 7); }); }
+        @JavascriptInterface public String listMedia(String kind, int offset, int limit) {   // newest first
+            JSONArray a = new JSONArray();
+            if (!hasMedia()) return a.toString();
+            boolean video = "video".equals(kind);
+            Uri base = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            String[] cols = video
+                ? new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE, MediaStore.Video.VideoColumns.DURATION}
+                : new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE};
+            Bundle q = new Bundle();
+            q.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "date_added DESC, _id DESC");
+            q.putInt(ContentResolver.QUERY_ARG_LIMIT, limit);
+            q.putInt(ContentResolver.QUERY_ARG_OFFSET, offset);
+            try (Cursor c = getContentResolver().query(base, cols, q, null)) {
+                while (c != null && c.moveToNext()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", c.getLong(0)); o.put("name", c.getString(1)); o.put("mime", c.getString(2)); o.put("size", c.getLong(3));
+                    if (video) o.put("dur", c.getLong(4));
+                    a.put(o);
+                }
+            } catch (Exception ignored) {}
+            return a.toString();
+        }
         @JavascriptInterface public synchronized boolean beginSave(String name, String mime) {
             try {
                 if (Build.VERSION.SDK_INT < 29) return false;
