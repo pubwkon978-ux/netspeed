@@ -1250,18 +1250,34 @@ async function sharedKey(otherPub){
   return crypto.subtle.deriveKey({ name: 'ECDH', public: pub }, k.priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 const b64 = u => btoa(String.fromCharCode(...u)), unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-async function cloudSend(mref, to, file){
+const stickerUp = new Map();   // sticker uploads still running
+async function cloudSend(mref, to, file, sticker){
   if (file.size > CLOUD_MAX || !crypto.subtle) return;   // big files stay phone to phone
   try {
     const theirs = await pubOf(to);
     if (!theirs) return;                                  // they have not opened the new version yet
-    const key = await sharedKey(theirs), iv = crypto.getRandomValues(new Uint8Array(12));
-    const enc = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
-    const fd = new FormData(); fd.append('upload_preset', CLOUD_PRESET); fd.append('file', new Blob([enc]), 'f');
-    const r = await fetch(CLOUD_URL, { method: 'POST', body: fd }), j = await r.json();
-    if (!r.ok || !j.secure_url) throw new Error((j.error && j.error.message) || 'upload');
+    const mine = (await myKeys()).pub;
+    const upload = async () => {
+      const key = await sharedKey(theirs), iv = crypto.getRandomValues(new Uint8Array(12));
+      const enc = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
+      const fd = new FormData(); fd.append('upload_preset', CLOUD_PRESET); fd.append('file', new Blob([enc]), 'f');
+      const r = await fetch(CLOUD_URL, { method: 'POST', body: fd }), j = await r.json();
+      if (!r.ok || !j.secure_url) throw new Error((j.error && j.error.message) || 'upload');
+      return { u: j.secure_url, iv: b64(iv), s: mine };
+    };
+    let cl;
+    if (sticker){   // one upload per sticker per person, later sends reuse the link
+      const id = ['cl', me.uid, mine.x, theirs.x, sticker].join(':');
+      let p = stickerUp.get(id);
+      if (!p){
+        p = (async () => (await idbGet(id)) || upload().then(async c => { await idbPut(id, c); return c; }))();
+        stickerUp.set(id, p);
+        p.finally(() => stickerUp.delete(id)).catch(() => {});
+      }
+      cl = await p;
+    } else cl = await upload();
     if (!(await get(mref)).exists()) return;
-    await update(mref, { cl: { u: j.secure_url, iv: b64(iv), s: (await myKeys()).pub } });
+    await update(mref, { cl });
   } catch (e) { toast('Cloud upload failed: ' + e.message); }
 }
 async function cloudGet(k, m){
@@ -1455,7 +1471,7 @@ async function sendFile(file, opts = {}){
   files[k] = { blob: file, name: file.name, size: file.size, mime, state: 'done' };
   await idbPut(k, { blob: file, name: file.name, size: file.size, mime });
   set(mref, { from: me.uid, text, kind: 'file', fname: file.name, fsize: file.size, fmime: mime, ts: serverTimestamp(), status: 'sent', ...(opts.sticker ? { sticker: opts.sticker } : {}), ...(replyTo ? { reply: replyTo } : {}) });
-  cloudSend(mref, to, file);
+  cloudSend(mref, to, file, opts.sticker);
   clearReply();
   addContact(to);
   update(ref(db, 'chatMeta/' + cid), { lastText: text.slice(0, 80), lastFrom: me.uid, ts: serverTimestamp(), lastStatus: 'sent' });
@@ -1802,7 +1818,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '2.1';
+const SITE_VER = '2.2';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
