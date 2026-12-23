@@ -322,6 +322,17 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
 #galBar button{padding:10px 22px;border-radius:999px;background:linear-gradient(135deg,#ff3d78,#e0185f);color:#fff;font-weight:800}
 #stkPanel{display:none;flex:none;flex-direction:column;height:clamp(250px,40vh,340px);background:rgba(26,4,44,.98);border-top:1px solid rgba(255,255,255,.12)}
 #stkPanel.open{display:flex}
+#stkTabs{display:flex;gap:6px;overflow-x:auto;flex:none;padding:0 12px 6px}
+#stkTabs button,#stkBar button,#stkMan,.stkPick button{flex:none;border:0;border-radius:16px;padding:6px 12px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:13px}
+#stkTabs button.on{background:#ff2e63}
+#stkMan{margin-left:auto;margin-right:8px}
+#stkBar{display:flex;gap:8px;flex:none;padding:6px 12px;justify-content:center}
+#stkBar:empty{display:none}
+.stkc.sel{outline:3px solid #ff2e63;background:rgba(255,46,99,.3)}
+.emo{border:0;background:none;font-size:28px;padding:4px 0}
+.stkPick{position:fixed;inset:0;z-index:99;display:flex;flex-wrap:wrap;gap:10px;align-content:center;justify-content:center;padding:24px;background:rgba(26,4,44,.95);color:#fff}
+.stkPick b,.stkPick form{width:100%;text-align:center}
+.stkPick input{padding:8px;border-radius:10px;border:0;margin-right:6px}
 .stkTop{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:#fff}
 .stkTop button{font-size:26px;line-height:1;color:#fff;padding:0 6px}
 #stkGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 12px calc(12px + env(safe-area-inset-bottom));align-content:start;grid-auto-rows:max-content;min-height:0}
@@ -499,7 +510,7 @@ html.panel #back,html.panel #miniBtn,html.panel #moreBtn{display:none!important}
           <svg viewBox="0 0 24 24" fill="#fff"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.400 1.200L4.500 11l9 1-9 1-2.500 6.200a1 1 0 0 0 1.400 1.200z"/></svg>
         </button>
       </div>
-      <div id="stkPanel"><div class="stkTop"><b>Stickers</b><button id="stkX" type="button" aria-label="Close">&times;</button></div><div id="stkGrid"></div></div>
+      <div id="stkPanel"><div class="stkTop"><b>Stickers</b><button id="stkMan" type="button">Manage</button><button id="stkX" type="button" aria-label="Close">&times;</button></div><div id="stkTabs"></div><div id="stkGrid"></div><div id="stkBar"></div></div>
     </div>
   </main>
   <div id="gal" class="hidden">
@@ -1404,16 +1415,17 @@ let stickers = [], stReady = false, stUrls = [];
 async function stEnsure(){ if (!stReady){ stickers = await stLoad(); stReady = true; } }
 async function stPut(blob, id){
   await stEnsure();
+  const anim = await isAnim(blob);
   if (stickers.some(x => x.id === id)) return false;
-  stickers.unshift({ id, blob, ts: Date.now() });
+  stickers.unshift({ id, blob, ts: Date.now(), anim, cat: stCats()[0] });
   await stSave();
   return true;
 }
 async function stNormalize(file){
   // GIFs stay as they are: redrawing on a canvas keeps only the first frame
-  if (await file.slice(0, 4).text() === 'GIF8'){
-    if (file.size > 8 * 1024 * 1024){ toast('That GIF is over 8 MB.'); return null; }
-    return new Blob([file], { type: 'image/gif' });
+  if (await isAnim(file)){
+    if (file.size > 8 * 1024 * 1024){ toast('That animation is over 8 MB.'); return null; }
+    return new Blob([file], { type: (await file.slice(0, 4).text()) === 'GIF8' ? 'image/gif' : 'image/webp' });
   }
   const bmp = await createImageBitmap(file);
   const sc = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
@@ -1422,37 +1434,97 @@ async function stNormalize(file){
   const web = await new Promise(r => c.toBlob(r, 'image/webp', 0.9));
   return web && web.type === 'image/webp' ? web : await new Promise(r => c.toBlob(r, 'image/png'));
 }
+// GIF, or an animated WebP ("live" sticker)
+async function isAnim(f){
+  const h = new Uint8Array(await f.slice(0, 21).arrayBuffer()), t = String.fromCharCode(...h);
+  return t.startsWith('GIF8') || (t.slice(8, 16) === 'WEBPVP8X' && !!(h[20] & 2));
+}
+const stCats = () => { try { const c = JSON.parse(localStorage.getItem('stcats:' + me.uid)); if (c && c.length) return c; } catch {} return ['My stickers']; };
+const stSetCats = c => localStorage.setItem('stcats:' + me.uid, JSON.stringify(c));
+const EMOJIS = '😀 😂 🤣 😊 😍 🥰 😘 😜 🤪 😎 🥳 😏 😒 😔 🥺 😢 😭 😤 😡 🤔 🤭 🙄 😴 🤒 😇 🤗 👍 👎 👌 🙏 👏 💪 🤝 ✌️ ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💕 💋 🔥 ✨ 🎉 🎂 🌹 🌙 ☀️ ☕ 🍫 🎵 💯'.split(' ');
+let stTab = 'recent', stManage = false;
+const stSel = new Set();
+const btn = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; };
+function chooseCat(){
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'stkPick';
+    const done = c => { d.remove(); res(c); };
+    const h = document.createElement('b'); h.textContent = 'Add to which category?';
+    const form = document.createElement('form'), inpC = document.createElement('input'); inpC.placeholder = 'New category'; inpC.maxLength = 20;
+    const ok = btn('Create', null); ok.type = 'submit'; form.append(inpC, ok);
+    form.onsubmit = e => { e.preventDefault(); const n = inpC.value.trim(); if (!n) return; if (!stCats().includes(n)) stSetCats([...stCats(), n]); done(n); };
+    d.append(h, ...stCats().map(c => btn(c, () => done(c))), form, btn('Cancel', () => done(null)));
+    document.body.appendChild(d);
+  });
+}
 async function stAddFiles(list){
+  const cat = await chooseCat();
+  if (!cat) return;
   let n = 0;
   for (const f of list){
-    try { const b = await stNormalize(f); if (b && await stPut(b, 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) n++; } catch {}
+    try {
+      const b = await stNormalize(f), id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (b && await stPut(b, id)){ stickers.find(x => x.id === id).cat = cat; n++; }
+    } catch {}
   }
-  stkRender();
+  await stSave(); stTab = 'c:' + cat; stkRender();
   toast(n ? n + (n > 1 ? ' stickers added' : ' sticker added') : 'Could not add that picture.');
 }
-async function stRemove(id){ stickers = stickers.filter(x => x.id !== id); await stSave(); stkRender(); }
+function stShown(){
+  if (stTab === 'recent') return stickers.filter(s => s.used).sort((a, b) => b.used - a.used).slice(0, 24);
+  if (stTab === 'gif') return stickers.filter(s => s.anim || /gif/.test(s.blob.type));
+  const cats = stCats(), c = stTab.slice(2);
+  return stickers.filter(s => (cats.includes(s.cat) ? s.cat : cats[0]) === c);
+}
+function stGo(t){ stTab = t; stSel.clear(); stkRender(); }
 function stkRender(){
-  const g = $('#stkGrid'); stUrls.forEach(u => URL.revokeObjectURL(u)); stUrls = [];
-  g.replaceChildren(); g.classList.remove('rmode');
-  const add = document.createElement('button'); add.type = 'button'; add.className = 'stkc add'; add.textContent = '+'; add.setAttribute('aria-label', 'Add stickers');
-  add.onclick = () => openGallery('image', list => stAddFiles(list));
-  g.appendChild(add);
-  for (const s of stickers){
-    const c = document.createElement('div'); c.className = 'stkc';
+  const g = $('#stkGrid'), tabs = $('#stkTabs'), bar = $('#stkBar');
+  stUrls.forEach(u => URL.revokeObjectURL(u)); stUrls = [];
+  g.replaceChildren(); bar.replaceChildren();
+  const cats = stCats();
+  if (stTab.startsWith('c:') && !cats.includes(stTab.slice(2))) stTab = 'recent';
+  const all = [['recent', '🕘 Recent'], ['emoji', '😊 Emoji'], ['gif', 'GIF'], ...cats.map(c => ['c:' + c, c])];
+  tabs.replaceChildren(...all.map(([k, label]) => btn(label, () => stGo(k), k === stTab ? 'on' : '')),
+    btn('+ New', async () => { const c = await chooseCat(); if (c) stGo('c:' + c); }));
+  $('#stkMan').textContent = stManage ? 'Done' : 'Manage';
+  if (stTab === 'emoji'){
+    g.append(...EMOJIS.map(e => btn(e, () => { inp.value += e; inp.dispatchEvent(new Event('input')); }, 'emo')));
+    return;
+  }
+  if (stTab.startsWith('c:') && !stManage){
+    const add = btn('+', () => openGallery('image', list => stAddFiles(list)), 'stkc add'); add.setAttribute('aria-label', 'Add stickers'); g.appendChild(add);
+  }
+  const shown = stShown();
+  for (const s of shown){
+    const c = document.createElement('div'); c.className = 'stkc' + (stSel.has(s.id) ? ' sel' : '');
     const im = new Image(); im.alt = 'sticker'; const u = URL.createObjectURL(s.blob); stUrls.push(u); im.src = u; c.appendChild(im);
-    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = '\u2715';
-    rm.onclick = e => { e.stopPropagation(); stRemove(s.id); };
-    c.appendChild(rm);
-    c.onclick = () => { if (g.classList.contains('rmode')){ g.classList.remove('rmode'); return; } sendSticker(s); };
-    c.addEventListener('contextmenu', e => { e.preventDefault(); g.classList.add('rmode'); });
+    c.onclick = () => {
+      if (stManage){ stSel.has(s.id) ? stSel.delete(s.id) : stSel.add(s.id); c.classList.toggle('sel'); stBar(); }
+      else { s.used = Date.now(); stSave(); sendSticker(s); }
+    };
     g.appendChild(c);
   }
-  if (!stickers.length){ const h = document.createElement('div'); h.className = 'stkhint'; h.textContent = 'Tap + to add stickers from your gallery. Press and hold a sticker to remove it.'; g.appendChild(h); }
+  if (stManage) stBar();
 }
+function stBar(){
+  const bar = $('#stkBar'), shown = stShown();
+  const del = btn('Delete (' + stSel.size + ')', async () => {
+    if (!stSel.size) return;
+    if (!del.dataset.sure){ del.dataset.sure = 1; del.textContent = 'Tap again to delete'; return; }
+    stickers = stickers.filter(x => !stSel.has(x.id)); stSel.clear(); await stSave(); stkRender();
+  });
+  bar.replaceChildren(btn('Select all', () => { shown.forEach(s => stSel.add(s.id)); stkRender(); }), del);
+  if (stTab.startsWith('c:') && !shown.length && stCats().length > 1)
+    bar.appendChild(btn('Delete category', () => { stSetCats(stCats().filter(c => c !== stTab.slice(2))); stGo('recent'); }));
+}
+$('#stkMan').onclick = () => { stManage = !stManage; stSel.clear(); stkRender(); };
 async function openStk(){
   if (!peer) return;
   closePlus(); inp.blur();
-  await stEnsure(); stkRender();
+  await stEnsure(); stManage = false; stSel.clear();
+  if (!stickers.some(x => x.used)) stTab = 'c:' + stCats()[0];
+  for (const x of stickers) if (x.anim === undefined) x.anim = await isAnim(x.blob);
+  stkRender();
   $('#stkPanel').classList.add('open');
   setTimeout(toBottom, 60);
 }
@@ -1823,7 +1895,7 @@ $('#updBtn').onclick = () => {
 if (window.AndroidApp) document.documentElement.classList.add('app');
 
 /* --- chat menu (3 dots) --- */
-const SITE_VER = '2.3';
+const SITE_VER = '2.4';
 /* one number: site version + app build, e.g. Version 1.7.23 */
 const verText = () => 'Version ' + SITE_VER + (window.AndroidApp && AndroidApp.appVersion ? '.' + AndroidApp.appVersion() : '');
 $('#pfVer').textContent = verText();
